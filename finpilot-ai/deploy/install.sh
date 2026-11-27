@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FinPilot AI : installation / mise a jour complete sur un serveur Ubuntu ou Debian (EC2 compris).
+# FinPilot AI : installation / mise a jour complete sur Ubuntu, Debian ou Amazon Linux 2023 (EC2).
 #
 #   sudo bash deploy/install.sh
 #   sudo EMAIL=vous@exemple.com bash deploy/install.sh     (active HTTPS Let's Encrypt)
@@ -42,23 +42,55 @@ die() { printf 'ERREUR : %s\n' "$*" >&2; exit 1; }
 
 # 1. Verifications ------------------------------------------------------------------------------
 step "Verification du systeme"
-command -v apt-get >/dev/null || die "Ce script cible Ubuntu/Debian (apt). Utilisez Ubuntu 24.04 sur l'EC2."
+if command -v apt-get >/dev/null; then PM=apt
+elif command -v dnf >/dev/null; then PM=dnf   # Amazon Linux 2023, Fedora, RHEL
+else die "Systeme non pris en charge (apt ou dnf requis : Ubuntu, Debian, Amazon Linux 2023)."; fi
 [ -d "$REPO_DIR/backend" ] && [ -d "$REPO_DIR/frontend" ] || die "Lancez le script depuis le depot clone (dossier deploy/)."
+case "$(readlink -f "$REPO_DIR")/" in
+  "$BASE"/*) die "Ne clonez pas le depot dans $BASE (il est gere par le script) : clonez-le dans votre dossier personnel, par exemple ~/audit." ;;
+esac
 
 # 2. Paquets systeme ----------------------------------------------------------------------------
-step "Installation des paquets systeme"
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq nginx python3 python3-venv python3-pip sqlite3 rsync curl ca-certificates \
-  apache2-utils certbot openssl >/dev/null
-python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' \
-  || die "Python 3.12 minimum requis (Ubuntu 24.04 le fournit)."
+step "Installation des paquets systeme ($PM)"
+PY=python3
+if [ "$PM" = apt ]; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq nginx python3 python3-venv python3-pip sqlite3 rsync curl ca-certificates \
+    apache2-utils certbot openssl >/dev/null
+  WEB_GROUP=www-data
+  NGINX_CONF=/etc/nginx/sites-available/finpilot
+else
+  PY=python3.12
+  # curl existe deja (curl-minimal) : on ne l'installe pas pour eviter un conflit de paquets.
+  dnf install -y -q nginx python3.12 python3.12-pip sqlite rsync httpd-tools openssl cronie >/dev/null
+  systemctl enable --now crond >/dev/null 2>&1 || true
+  WEB_GROUP=nginx
+  NGINX_CONF=/etc/nginx/conf.d/finpilot.conf
+  # SELinux (si actif) : autoriser nginx a joindre les services locaux.
+  command -v setsebool >/dev/null && setsebool -P httpd_can_network_connect 1 2>/dev/null || true
+  # certbot n'est pas dans les depots Amazon Linux : installation isolee dans un venv.
+  if ! command -v certbot >/dev/null; then
+    "$PY" -m venv /opt/certbot
+    /opt/certbot/bin/pip install -q --upgrade pip certbot
+    ln -sf /opt/certbot/bin/certbot /usr/local/bin/certbot
+  fi
+  printf '17 3 * * * root /usr/local/bin/certbot renew -q\n' > /etc/cron.d/certbot-renew
+  chmod 644 /etc/cron.d/certbot-renew
+fi
+"$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' \
+  || die "Python 3.12 minimum requis (Ubuntu 24.04 ou Amazon Linux 2023)."
 
 node_major() { node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }
 if [ "$(node_major)" -lt 20 ]; then
   step "Installation de Node.js 22 (NodeSource)"
-  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
-  apt-get install -y -qq nodejs >/dev/null
+  if [ "$PM" = apt ]; then
+    curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
+    apt-get install -y -qq nodejs >/dev/null
+  else
+    curl -fsSL https://rpm.nodesource.com/setup_22.x | bash - >/dev/null
+    dnf install -y -q nodejs >/dev/null
+  fi
 fi
 [ "$(node_major)" -ge 20 ] || die "Node.js 20 minimum requis."
 
@@ -110,7 +142,7 @@ fi
 # 5. Backend ------------------------------------------------------------------------------------
 step "Backend : environnement Python et dependances"
 run_app() { runuser -u "$APP_USER" -- env HOME="$BASE" "$@"; }
-[ -x "$VENV/bin/python" ] || run_app python3 -m venv "$VENV"
+[ -x "$VENV/bin/python" ] || run_app "$PY" -m venv "$VENV"
 run_app "$VENV/bin/pip" install -q --upgrade pip
 run_app "$VENV/bin/pip" install -q -e "$APP/backend"
 
@@ -187,7 +219,7 @@ if [ -n "$NEW_PASS" ]; then
   printf 'identifiant : %s\nmot de passe : %s\n' "$AUTH_USER" "$NEW_PASS" > "$CRED_FILE"
   chmod 600 "$CRED_FILE"
 fi
-chown root:www-data "$HTPASSWD"
+chown root:"$WEB_GROUP" "$HTPASSWD"
 chmod 640 "$HTPASSWD"
 
 # 9. nginx (+ HTTPS Let's Encrypt) --------------------------------------------------------------
@@ -217,7 +249,7 @@ write_nginx() {
 EOF
 )"
   if [ "$https" = "yes" ]; then
-    cat > /etc/nginx/sites-available/finpilot <<EOF
+    cat > "$NGINX_CONF" <<EOF
 server {
     listen 80;
     listen [::]:80;
@@ -237,7 +269,7 @@ $common
 }
 EOF
   else
-    cat > /etc/nginx/sites-available/finpilot <<EOF
+    cat > "$NGINX_CONF" <<EOF
 server {
     listen 80;
     listen [::]:80;
@@ -247,8 +279,7 @@ $common
 }
 EOF
   fi
-  ln -sf /etc/nginx/sites-available/finpilot /etc/nginx/sites-enabled/finpilot
-  rm -f /etc/nginx/sites-enabled/default
+  if [ "$PM" = apt ]; then ln -sf "$NGINX_CONF" /etc/nginx/sites-enabled/finpilot; rm -f /etc/nginx/sites-enabled/default; fi
   nginx -t >/dev/null 2>&1 || { nginx -t; die "Configuration nginx invalide."; }
   systemctl enable nginx >/dev/null 2>&1
   systemctl reload nginx 2>/dev/null || systemctl restart nginx
@@ -291,10 +322,10 @@ chmod 644 /etc/cron.d/finpilot-backup
 # 11. Verification ------------------------------------------------------------------------------
 step "Verification"
 ok=1
-wait_http() { # url, attendu(s) separes par |
+wait_http() { # url, attendu(s) separes par |, hote facultatif
   local i code
   for i in $(seq 1 40); do
-    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$1" || true)"
+    code="$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 ${3:+-H "Host: $3"} "$1" || true)"
     case "|$2|" in *"|$code|"*) return 0 ;; esac
     sleep 2
   done
@@ -302,7 +333,7 @@ wait_http() { # url, attendu(s) separes par |
 }
 if wait_http "http://127.0.0.1:$BACKEND_PORT/api/health" 200; then echo "backend  : OK"; else echo "backend  : ECHEC (journalctl -u finpilot-backend)"; ok=0; fi
 if wait_http "http://127.0.0.1:$FRONTEND_PORT/" 200; then echo "frontend : OK"; else echo "frontend : ECHEC (journalctl -u finpilot-frontend)"; ok=0; fi
-if wait_http "http://127.0.0.1/api/health" "200|301|401"; then echo "nginx    : OK"; else echo "nginx    : ECHEC"; ok=0; fi
+if wait_http "http://127.0.0.1/api/health" "200|301|401" "$DOMAIN"; then echo "nginx    : OK"; else echo "nginx    : ECHEC"; ok=0; fi
 
 SCHEME=http
 [ "$HTTPS" = "yes" ] && SCHEME=https

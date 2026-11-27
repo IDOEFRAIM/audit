@@ -1,6 +1,6 @@
 # Déploiement sur un serveur (EC2 Ubuntu)
 
-Une commande installe, configure et démarre tout. Cible : **Ubuntu 24.04** (ou Debian récent), accès root (`sudo`).
+Une commande installe, configure et démarre tout. Cibles : **Ubuntu 24.04 / Debian** (apt) et **Amazon Linux 2023** (dnf, utilisateur `ec2-user`). Ne pas cloner le dépôt dans `/opt/finpilot` (dossier géré par le script) : le cloner dans votre dossier personnel.
 
 ## Avant de lancer
 1. **DNS** : un enregistrement `A` de `audit.ladini.tech` vers l'IP publique de l'EC2 (idéalement une Elastic IP).
