@@ -1,0 +1,11 @@
+entry_id,entry_date,account_code,account_label,debit,credit,currency
+V2,2024-02-10,701000,Ventes de marchandises,,5200000,XOF
+V2,2024-02-10,521000,Banque,5200000,,XOF
+A2,2024-02-12,601000,Achats de marchandises,3600000,,XOF
+A2,2024-02-12,521000,Banque,,3600000,XOF
+S2,2024-02-20,661000,Salaires,900000,,XOF
+S2,2024-02-20,521000,Banque,,900000,XOF
+L2,2024-02-25,622000,Loyers,300000,,XOF
+L2,2024-02-25,521000,Banque,,300000,XOF
+M1,2024-02-27,625000,Maintenance exceptionnelle,750000,,XOF
+M1,2024-02-27,521000,Banque,,750000,XOF

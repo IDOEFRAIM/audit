@@ -1,0 +1,24 @@
+backend/data/
+.venv/
+__pycache__/
+*.pyc
+.env
+node_modules/
+.next/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+
+# Pilote / donnees locales / artefacts
+backend/data-pilot/
+pilot/out/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.bak*
+*.gguf
+*.log
+.claude/
+frontend/.next-pilot/

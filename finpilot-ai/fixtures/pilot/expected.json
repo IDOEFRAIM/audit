@@ -1,0 +1,230 @@
+{
+  "_note": "Attendus calculés indépendamment du moteur et du LLM (csv + Decimal). Fictifs : aucune validation métier.",
+  "dossier_A": {
+    "name": "Boutique Soleil SARL (fictif)",
+    "currency": "XOF",
+    "files": [
+      "journal_2024-01.csv",
+      "journal_2024-02.csv",
+      "journal_2024-02_corrige.csv"
+    ],
+    "after_import_jan_feb": {
+      "2024-01": {
+        "revenue": "5000000",
+        "expenses": "3200000",
+        "result": "1800000",
+        "expense_by_account": {
+          "601000": "2000000",
+          "622000": "300000",
+          "661000": "900000"
+        }
+      },
+      "2024-02": {
+        "revenue": "5200000",
+        "expenses": "5550000",
+        "result": "-350000",
+        "expense_by_account": {
+          "601000": "3600000",
+          "622000": "300000",
+          "625000": "750000",
+          "661000": "900000"
+        }
+      },
+      "expenses_change_jan_feb": {
+        "from": "3200000",
+        "to": "5550000",
+        "change": "2350000",
+        "change_pct": "73.437500",
+        "contributions": {
+          "601000": "1600000",
+          "622000": "0",
+          "625000": "750000",
+          "661000": "0"
+        }
+      }
+    },
+    "after_correction": {
+      "2024-01": {
+        "revenue": "5000000",
+        "expenses": "3200000",
+        "result": "1800000",
+        "expense_by_account": {
+          "601000": "2000000",
+          "622000": "300000",
+          "661000": "900000"
+        }
+      },
+      "2024-02": {
+        "revenue": "5200000",
+        "expenses": "5150000",
+        "result": "50000",
+        "expense_by_account": {
+          "601000": "3200000",
+          "622000": "300000",
+          "625000": "750000",
+          "661000": "900000"
+        }
+      },
+      "expenses_change_jan_feb": {
+        "from": "3200000",
+        "to": "5150000",
+        "change": "1950000",
+        "change_pct": "60.937500",
+        "contributions": {
+          "601000": "1200000",
+          "622000": "0",
+          "625000": "750000",
+          "661000": "0"
+        }
+      }
+    },
+    "treasury": "Données insuffisantes (pas de bilan complet : jamais remplacée par zéro)"
+  },
+  "dossier_C": {
+    "name": "Groupe Horizon SA (fictif) — bilan",
+    "currency": "XOF",
+    "files": [
+      "balance_2023-12.csv",
+      "balance_2024-12.csv"
+    ],
+    "classification": {
+      "equity": [
+        "10"
+      ],
+      "long_term_financial_debt": [
+        "16"
+      ],
+      "fixed_assets_net": [
+        "24",
+        "28"
+      ],
+      "stocks": [
+        "31"
+      ],
+      "operating_receivables": [
+        "41"
+      ],
+      "other_current_assets": [
+        "47"
+      ],
+      "treasury_assets": [
+        "52"
+      ],
+      "operating_payables": [
+        "40",
+        "43"
+      ],
+      "other_current_liabilities": [
+        "44"
+      ],
+      "short_term_financial_debt": [
+        "56"
+      ],
+      "confirmed_by": "Comptable de démonstration (fictif)"
+    },
+    "indicators": {
+      "2023-12": {
+        "frng": "2500000",
+        "bfr": "1000000",
+        "net_treasury": "1500000",
+        "identity_gap": "0",
+        "current_ratio": "2",
+        "quick_ratio": "1.6",
+        "cash_ratio": "0.68",
+        "autonomy_pct": "47.61904761904761904761904762",
+        "debt_to_equity": "0.64"
+      },
+      "2024-12": {
+        "frng": "1500000",
+        "bfr": "1100000",
+        "net_treasury": "400000",
+        "identity_gap": "0",
+        "current_ratio": "1.5",
+        "quick_ratio": "1.1",
+        "cash_ratio": "0.3",
+        "autonomy_pct": "40.0",
+        "debt_to_equity": "0.875"
+      }
+    },
+    "expected_status": {
+      "liquidity": "degradation",
+      "working_capital": "degradation",
+      "treasury": "degradation",
+      "structure": "degradation"
+    }
+  },
+  "dossier_B": {
+    "name": "Atelier Lumière SA (fictif)",
+    "currency": "XOF",
+    "files": [
+      "journal_atelier_lumiere.xlsx"
+    ],
+    "months": {
+      "2024-01": {
+        "revenue": "3000000",
+        "expenses": "1690000",
+        "result": "1310000",
+        "expense_by_account": {
+          "622000": "400000",
+          "628000": "90000",
+          "661000": "1200000"
+        }
+      },
+      "2024-02": {
+        "revenue": "3300000",
+        "expenses": "2165000",
+        "result": "1135000",
+        "expense_by_account": {
+          "622000": "400000",
+          "624000": "350000",
+          "625000": "120000",
+          "628000": "95000",
+          "661000": "1200000"
+        }
+      },
+      "2024-03": {
+        "revenue": "3900000",
+        "expenses": "700000",
+        "result": "3200000",
+        "expense_by_account": {
+          "622000": "400000",
+          "628000": "300000"
+        }
+      }
+    },
+    "unbalanced_pieces": [
+      "ERR1"
+    ],
+    "expenses_change_jan_feb": {
+      "from": "1690000",
+      "to": "2165000",
+      "change": "475000",
+      "change_pct": "28.10650887573964497041420118",
+      "contributions": {
+        "622000": "0",
+        "624000": "350000",
+        "625000": "120000",
+        "628000": "5000",
+        "661000": "0"
+      }
+    },
+    "expenses_change_feb_mar": {
+      "from": "2165000",
+      "to": "700000",
+      "change": "-1465000",
+      "change_pct": "-67.66743648960739030023094688",
+      "contributions": {
+        "622000": "0",
+        "624000": "-350000",
+        "625000": "-120000",
+        "628000": "205000",
+        "661000": "-1200000"
+      }
+    },
+    "intentional_issues": [
+      "pièce ERR1 déséquilibrée (février : débit 120 000, crédit 100 000)",
+      "pièce DUP saisie deux fois à l'identique (mars)",
+      "aucun salaire en mars (compte 661000 présent en janvier-février, absent en mars)"
+    ]
+  }
+}

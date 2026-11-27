@@ -1,0 +1,11 @@
+Compte;Libellé;Débit ouverture;Crédit ouverture;Mouvement débit;Mouvement crédit;Solde débiteur;Solde créditeur;Période;Devise
+101000;Capital social;0;0;0;5000000;0;5000000;2024-12;XOF
+241000;Matériel;0;0;3000000;0;3000000;0;2024-12;XOF
+281000;Amortissements du matériel;0;0;0;500000;0;500000;2024-12;XOF
+311000;Marchandises;0;0;600000;0;600000;0;2024-12;XOF
+401000;Fournisseurs;0;0;0;700000;0;700000;2024-12;XOF
+411000;Clients;0;0;900000;0;900000;0;2024-12;XOF
+521000;Banque;0;0;1400000;0;1400000;0;2024-12;XOF
+601000;Achats de marchandises;0;0;2500000;0;2500000;0;2024-12;XOF
+661000;Rémunérations du personnel;0;0;1800000;0;1800000;0;2024-12;XOF
+701000;Ventes de marchandises;0;0;0;4000000;0;4000000;2024-12;XOF

@@ -1,0 +1,49 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.ai import router as ai_router
+from app.api.analysis import router as analysis_router
+from app.api.audit import router as audit_router
+from app.api.audit_method import router as audit_method_router
+from app.api.audit_work import router as audit_work_router
+from app.api.classification import router as classification_router
+from app.api.demo import router as demo_router
+from app.api.diagnostics import router as diagnostics_router
+from app.api.documents import router as documents_router
+from app.api.dossiers import router as dossiers_router
+from app.api.health import router as health_router
+from app.api.imports import router as imports_router
+from app.api.investigations import router as investigations_router
+from app.api.reports import router as reports_router
+from app.core.config import get_settings
+from app.core.errors import install_error_handlers
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(title="FinPilot AI", version="0.1.0")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
+        allow_headers=["*"],
+    )
+    install_error_handlers(app)
+    app.include_router(health_router, prefix="/api")
+    app.include_router(imports_router, prefix="/api")
+    app.include_router(analysis_router, prefix="/api")
+    app.include_router(demo_router, prefix="/api")
+    app.include_router(ai_router, prefix="/api")
+    app.include_router(reports_router, prefix="/api")
+    app.include_router(investigations_router, prefix="/api")
+    app.include_router(dossiers_router, prefix="/api")
+    app.include_router(diagnostics_router, prefix="/api")
+    app.include_router(classification_router, prefix="/api")
+    app.include_router(audit_router, prefix="/api")
+    app.include_router(audit_work_router, prefix="/api")
+    app.include_router(audit_method_router, prefix="/api")
+    app.include_router(documents_router, prefix="/api")
+    return app
+
+
+app = create_app()

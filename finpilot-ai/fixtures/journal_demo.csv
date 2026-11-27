@@ -1,0 +1,8 @@
+Pièce;Date;Compte;Libellé compte;Libellé;Débit;Crédit;Devise;Journal
+P001;2024-01-05;411000;Clients;Vente janvier;1 180 000,00;;XOF;VT
+P001;2024-01-05;701000;Ventes de marchandises;Vente janvier;;1000000;XOF;VT
+P001;2024-01-05;443100;TVA facturée;Vente janvier;;180000;XOF;VT
+P002;2024-01-10;601000;Achats de marchandises;Achat stock;400000;;XOF;AC
+P002;2024-01-10;401000;Fournisseurs;Achat stock;;400000;XOF;AC
+P003;2024-02-07;521000;Banque;Encaissement client;1180000;;XOF;BQ
+P003;2024-02-07;411000;Clients;Encaissement client;;1180000;XOF;BQ
