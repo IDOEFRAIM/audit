@@ -158,7 +158,7 @@ run_app bash -c 'set -a; . "$1"; set +a; cd "$0/backend" && "$2/bin/alembic" upg
 step "Frontend : installation et compilation (quelques minutes)"
 # Meme origine : le navigateur appelle /api, relaye par nginx vers le backend (pas de CORS).
 run_app env NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_API_BASE=/api bash -c \
-  'cd "$0/frontend" && npm ci --no-audit --no-fund && npm run build' "$APP"
+  'cd "$0/frontend" && npm ci --no-audit --no-fund --legacy-peer-deps && npm run build' "$APP"
 
 # 7. Services systemd ---------------------------------------------------------------------------
 step "Services systemd"
