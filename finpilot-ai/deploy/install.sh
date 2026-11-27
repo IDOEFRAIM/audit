@@ -58,6 +58,8 @@ if [ "$PM" = apt ]; then
   apt-get update -qq
   apt-get install -y -qq nginx python3 python3-venv python3-pip sqlite3 rsync curl ca-certificates \
     apache2-utils certbot openssl >/dev/null
+  # OCR des factures scannees (facultatif : l'application fonctionne sans, en signalant « OCR indisponible »).
+  apt-get install -y -qq tesseract-ocr tesseract-ocr-fra poppler-utils >/dev/null     || warn "OCR non installe (tesseract/poppler indisponibles) : les scans ne seront pas lus."
   WEB_GROUP=www-data
   NGINX_CONF=/etc/nginx/sites-available/finpilot
 else
@@ -65,6 +67,8 @@ else
   # curl existe deja (curl-minimal) : on ne l'installe pas pour eviter un conflit de paquets.
   dnf install -y -q nginx python3.12 python3.12-pip sqlite rsync httpd-tools openssl cronie >/dev/null
   systemctl enable --now crond >/dev/null 2>&1 || true
+  # OCR facultatif : tesseract n'est pas dans les depots Amazon Linux 2023 ; installe s'il est disponible.
+  dnf install -y -q tesseract tesseract-langpack-fra poppler-utils >/dev/null 2>&1     || warn "OCR non installe (tesseract absent des depots) : les scans ne seront pas lus. Preferez Ubuntu 24.04."
   WEB_GROUP=nginx
   NGINX_CONF=/etc/nginx/conf.d/finpilot.conf
   # SELinux (si actif) : autoriser nginx a joindre les services locaux.

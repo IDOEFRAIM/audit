@@ -70,7 +70,7 @@
   - référence TR-2024-0220.
 
 ## Limites
-1. **OCR** : sans OCR (absent ici), les scans et photos sont conservés mais rien n'en est extrait. Installer `tesseract` (et le pack de langue française) activerait l'OCR des images ; les PDF scannés ne sont pas encore traités.
+1. **OCR** : actif seulement si `tesseract` (+ pack français) est installé ; les PDF scannés demandent aussi `pdftoppm` (poppler-utils) et sont lus sur 10 pages au plus. `deploy/install.sh` installe ces paquets sur Ubuntu/Debian ; sur Amazon Linux 2023 tesseract est absent des dépôts (préférer Ubuntu). Le texte issu d'OCR reste une proposition à confirmer ; la qualité de lecture sur de vraies factures n'est pas mesurée.
 2. **Fiabilité de l'extraction** : elle repose sur des motifs de mise en page courants (« Total TTC », « TVA », « Facture N° ») ; une facture atypique donne peu ou pas de propositions.
 3. **Proposition d'écriture** : aucune n'est générée à partir d'une facture (pas d'agent qui écrit en comptabilité). L'outil importe les écritures, il ne les saisit pas.
 4. **Rattachement** : il se fait par numéro de pièce. Si la numérotation change entre deux imports, le rattachement ne suit pas.
@@ -80,5 +80,5 @@
 ## Suites possibles (non faites)
 - Grand livre et balance consultables par compte, avec les pièces rattachées.
 - États financiers aux formats normalisés, une fois le mapping validé.
-- OCR des PDF scannés.
+- Qualité de l'OCR mesurée sur de vraies factures (scans, photos).
 - Proposition d'écriture à partir d'une facture confirmée, exportée vers le logiciel comptable, jamais passée automatiquement.

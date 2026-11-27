@@ -129,6 +129,48 @@ def test_image_without_ocr_is_explicit(client: TestClient, org: str) -> None:
     assert meta["ocr_available"] == ex.ocr_available() and "purchase_invoice" in meta["doc_types"]
 
 
+def blank_pdf() -> bytes:
+    from pypdf import PdfWriter
+
+    w = PdfWriter()
+    w.add_blank_page(width=595, height=842)
+    buf = BytesIO()
+    w.write(buf)
+    return buf.getvalue()
+
+
+def test_scanned_pdf_ocr_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PDF sans couche texte : pages rendues puis OCR (simulés ici : aucun programme n'est exigé)."""
+    pdf = blank_pdf()
+    monkeypatch.setattr(ex, "ocr_available", lambda: True)
+    monkeypatch.setattr(ex, "pdf_render_available", lambda: True)
+    monkeypatch.setattr(ex, "_render_pdf_pages", lambda _c: [b"p1", b"p2"])
+    pages = {b"p1": "\n".join(INVOICE_LINES[:4]), b"p2": "\n".join(INVOICE_LINES[4:])}
+    monkeypatch.setattr(ex, "_ocr_image", lambda img, _s: pages[img])
+    r = ex.extract_text(pdf, "application/pdf")
+    assert r["status"] == "ok" and r["method"] == "ocr"
+    assert any("erreurs de lecture" in w for w in r["warnings"])
+    c = ex.candidates(r["text"])
+    assert c["totals"]["ttc"]["value"] == "1180000" and c["references"] == ["FA-2024-017"]
+    # une lecture vide n'est jamais transformée en valeur
+    monkeypatch.setattr(ex, "_ocr_image", lambda _i, _s: "")
+    assert ex.extract_text(pdf, "application/pdf")["status"] == "empty"
+    # échec du rendu : erreur explicite
+    def boom(_c: bytes) -> list[bytes]:
+        raise RuntimeError("pdftoppm en échec")
+
+    monkeypatch.setattr(ex, "_render_pdf_pages", boom)
+    err = ex.extract_text(pdf, "application/pdf")
+    assert err["status"] == "error" and err["text"] == ""
+
+
+def test_scanned_pdf_without_tools_is_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ex, "ocr_available", lambda: True)
+    monkeypatch.setattr(ex, "pdf_render_available", lambda: False)
+    r = ex.extract_text(blank_pdf(), "application/pdf")
+    assert r["status"] == "ocr_unavailable" and r["text"] == "" and any("pdftoppm" in w for w in r["warnings"])
+
+
 def test_metadata_confirmation(client: TestClient, org: str) -> None:
     d = up(client, org, invoice_pdf()).json()
     url = f"/api/organizations/{org}/documents/{d['id']}"

@@ -3,6 +3,7 @@
 - Type réel détecté par la signature du fichier (jamais par l'extension seule).
 - PDF : couche texte via pypdf. Image ou PDF sans texte : OCR SEULEMENT si le binaire `tesseract` est présent
   sur la machine (aucun téléchargement) ; sinon l'extraction est « OCR indisponible », jamais inventée.
+  Un PDF scanné est d'abord converti en images par `pdftoppm` (poppler-utils), puis passé à tesseract.
 - Champs candidats (dates, montants, totaux HT / TVA / TTC, numéro, identifiants fiscaux) : des PROPOSITIONS
   à vérifier ; seules les métadonnées confirmées par l'utilisateur font foi.
 """
@@ -21,6 +22,7 @@ MAX_PAGES = 50
 MAX_TEXT = 100_000
 MIN_TEXT = 20  # en dessous : PDF considéré comme scanné
 OCR_TIMEOUT_S = 60
+SCAN_MAX_PAGES = 10  # PDF scannés : l'OCR est lent, on borne le nombre de pages lues
 
 SIGNATURES: list[tuple[bytes, str, str]] = [
     (b"%PDF-", "application/pdf", ".pdf"),
@@ -41,6 +43,30 @@ def sniff(content: bytes) -> tuple[str, str] | None:
 
 def ocr_available() -> bool:
     return shutil.which("tesseract") is not None
+
+
+def pdf_render_available() -> bool:
+    """Conversion PDF -> images (pdftoppm, paquet poppler-utils) ET OCR : nécessaires aux PDF scannés."""
+    return shutil.which("pdftoppm") is not None and ocr_available()
+
+
+def _render_pdf_pages(content: bytes) -> list[bytes]:
+    """Rend les premières pages du PDF en PNG (200 dpi) avec pdftoppm ; aucun téléchargement."""
+    exe = shutil.which("pdftoppm")
+    if exe is None:
+        raise RuntimeError("pdftoppm absent")
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "doc.pdf"
+        src.write_bytes(content)
+        res = subprocess.run(  # noqa: S603 - binaire local, chemin résolu, pas de shell
+            [exe, "-r", "200", "-png", "-f", "1", "-l", str(SCAN_MAX_PAGES), str(src), str(Path(tmp) / "p")],
+            capture_output=True,
+            timeout=OCR_TIMEOUT_S * 2,
+            check=False,
+        )
+        if res.returncode != 0:
+            raise RuntimeError("pdftoppm en échec")
+        return [p.read_bytes() for p in sorted(Path(tmp).glob("p-*.png"))]
 
 
 def _ocr_image(content: bytes, suffix: str) -> str:
@@ -100,8 +126,35 @@ def extract_text(content: bytes, mime: str) -> dict[str, Any]:
                 "pages": pages,
                 "warnings": [*warnings, "OCR indisponible sur cette machine (tesseract absent)."],
             }
-        warnings.append("OCR des PDF scannés non pris en charge dans cette version : déposer une image.")
-        return {"method": "none", "status": "empty", "text": "", "pages": pages, "warnings": warnings}
+        if not pdf_render_available():
+            return {
+                "method": "none",
+                "status": "ocr_unavailable",
+                "text": "",
+                "pages": pages,
+                "warnings": [*warnings, "PDF scanné : conversion des pages impossible (pdftoppm absent)."],
+            }
+        try:
+            ocr_text = "\n\f\n".join(_ocr_image(img, ".png") for img in _render_pdf_pages(content))
+        except (OSError, subprocess.TimeoutExpired, RuntimeError) as exc:
+            return {
+                "method": "ocr",
+                "status": "error",
+                "text": "",
+                "pages": pages,
+                "warnings": [*warnings, f"OCR du PDF scanné en échec : {type(exc).__name__}."],
+            }
+        if pages > SCAN_MAX_PAGES:
+            warnings.append(f"PDF scanné : seules les {SCAN_MAX_PAGES} premières pages sont lues par OCR.")
+        warnings.append("Texte issu d'OCR : erreurs de lecture possibles.")
+        status = "ok" if len(ocr_text.strip()) >= MIN_TEXT else "empty"
+        return {
+            "method": "ocr",
+            "status": status,
+            "text": ocr_text[:MAX_TEXT],
+            "pages": pages,
+            "warnings": warnings,
+        }
     if not ocr_available():
         return {
             "method": "none",
