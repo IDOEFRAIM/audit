@@ -1,5 +1,5 @@
-import { DossiersView } from "@/features/dossier/dossiers-view";
+import { DossiersParametresView } from "@/features/dossier/dossiers-parametres-view";
 
 export default function Page() {
-  return <DossiersView />;
+  return <DossiersParametresView />;
 }

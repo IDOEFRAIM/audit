@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/ui/info-tip";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { OrgGate } from "@/components/org-gate";
@@ -331,7 +332,12 @@ function Workspace({ orgId }: { orgId: string }) {
         <p className="mt-2 text-xs text-slate-500">
           Vérifie les données, décompose l&apos;écart par compte, retrouve les écritures sources. Résultat immédiat, sans IA.
         </p>
-        {base.data?.mapping_disclaimer && <p className="mt-1 text-xs text-slate-500">{base.data.mapping_disclaimer}</p>}
+        {base.data?.mapping_disclaimer && (
+          <p className="mt-1 flex items-center gap-2 text-xs text-slate-600">
+            <InfoTip tone="warn" label="Avertissement sur le mapping comptable">{base.data.mapping_disclaimer}</InfoTip>
+            Mapping simplifié, non validé
+          </p>
+        )}
       </Card>
       {run.error != null && <ErrorBox error={run.error} />}
       {run.data && <Result r={run.data} />}

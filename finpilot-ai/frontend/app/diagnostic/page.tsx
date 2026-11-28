@@ -1,5 +1,5 @@
-import { DiagnosticView } from "@/features/diagnostic/diagnostic-view";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <DiagnosticView />;
+  redirect("/revue-analytique#diagnostic");
 }

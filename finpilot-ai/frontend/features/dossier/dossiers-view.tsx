@@ -120,7 +120,7 @@ export function DossiersView() {
                     <Badge tone={o.status === "archived" ? "neutral" : "ok"}>{o.status === "archived" ? "Archivé" : "Actif"}</Badge>
                   </td>
                   <td className="px-2 py-1.5 text-right">
-                    <Button variant="outline" size="sm" onClick={() => { setActiveId(o.id); router.push("/dossier"); }}>
+                    <Button variant="outline" size="sm" onClick={() => { setActiveId(o.id); router.push("/dossiers#actif"); }}>
                       Ouvrir
                     </Button>
                   </td>

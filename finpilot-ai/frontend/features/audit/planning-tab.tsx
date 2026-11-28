@@ -89,7 +89,7 @@ function PlanningForm({ base, d, open, onSaved }: { base: string; d: Row; open: 
           <div className="grid gap-3 text-sm sm:grid-cols-3">
             <div><div className="text-xs text-slate-500">Seuil de signification global</div><strong className="tabular">{money(plan.overall)}</strong><div className="text-xs text-slate-500">{s(plan.pct)} % de {money(plan.benchmark_value)}</div></div>
             <div><div className="text-xs text-slate-500">Seuil de travail (tests)</div><strong className="tabular">{money(plan.performance)}</strong><div className="text-xs text-slate-500">{s(plan.performance_pct)} % du global</div></div>
-            <div><div className="text-xs text-slate-500">Anomalies insignifiantes</div><strong className="tabular">{money(plan.trivial)}</strong><div className="text-xs text-slate-500">{s(plan.trivial_pct)} % du global</div></div>
+            <div><div className="text-xs text-slate-500">Écarts insignifiants</div><strong className="tabular">{money(plan.trivial)}</strong><div className="text-xs text-slate-500">{s(plan.trivial_pct)} % du global</div></div>
           </div>
           <Limit>Source du repère : {s(plan.benchmark_source)}. Justification : {s(plan.justification)}. {s(plan.formula, "")}</Limit>
         </Card>

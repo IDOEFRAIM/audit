@@ -74,7 +74,7 @@ export function Dashboard() {
     <div>
       <PageHeader
         title="Vue d'ensemble"
-        subtitle="Tous les chiffres proviennent des calculs du serveur, à partir des données importées."
+        subtitle="Chiffres calculés par le serveur à partir des données importées."
       />
       <OrgGate>{(org) => <Body key={org.id} orgId={org.id} />}</OrgGate>
     </div>

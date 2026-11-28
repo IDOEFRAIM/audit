@@ -1,5 +1,5 @@
-import { AnalysesView } from "@/features/analysis/analyses-view";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <AnalysesView />;
+  redirect("/revue-analytique#analyses");
 }

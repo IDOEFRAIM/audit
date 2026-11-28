@@ -1,90 +1,154 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { z } from "zod";
 import { OrgGate } from "@/components/org-gate";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle, PageHeader } from "@/components/ui/card";
 import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states";
+import { StatusChip } from "@/components/ui/status";
 import { api } from "@/lib/api";
+import { useMission } from "@/lib/mission-context";
 import { auditEngagementSchema, type AuditEngagement } from "@/lib/schemas";
-import { money } from "./common";
+import { cn } from "@/lib/utils";
+import { type Row, loose, money, s as str } from "./common";
+import { CycleWorkspace } from "./cycles-workspace";
 import { FindingsTab, MisstatementsTab } from "./findings-tabs";
-import { LeadTab } from "./lead-tab";
-import { ControlsTab, FollowupTab, KnowledgeTab, PhaseStrip } from "./method-tabs";
+import { ControlsTab, FollowupTab, KnowledgeTab, StepStrip } from "./method-tabs";
 import { PlanningTab } from "./planning-tab";
-import { ProgramTab } from "./program-tab";
 import { SummaryTab } from "./summary-tab";
-import { WorkTab } from "./work-tab";
 
 const DISCLAIMER =
   "Outil d'aide à l'audit : les tests dépistent des points à examiner ; seules les conclusions saisies par l'auditeur engagent la mission. Aucune assurance ni conformité réglementaire n'est affirmée ; seuils de travail non normatifs.";
 
-// Onglets dans l'ordre de la démarche en 7 étapes ; le numéro de l'étape est le 3e élément.
-const TABS = [
-  ["planning", "Planification", 1],
-  ["knowledge", "Prise de connaissance", 2],
-  ["controls", "Contrôle interne", 3],
-  ["lead", "Feuilles maîtresses", 4],
-  ["program", "Programme", 4],
-  ["work", "Travaux et échantillons", 4],
-  ["misstatements", "Anomalies", 5],
-  ["findings", "Points d'audit", 5],
-  ["summary", "Synthèse", 6],
-  ["followup", "Suivi des recommandations", 7],
-] as const;
-type Tab = (typeof TABS)[number][0];
+export type AuditTab =
+  | "planning" | "knowledge" | "controls" | "cycles" | "misstatements" | "findings" | "summary" | "followup";
 
-export function AuditView() {
+/** Écrans de la démarche : titre, sous-titre et adresse. Le programme et les travaux sont dans « cycles ». */
+export const AUDIT_SCREENS: Record<AuditTab, { title: string; subtitle: string; href: string; phase: number }> = {
+  planning: { title: "Planification & Seuils", subtitle: "Repère de seuil, seuils de signification et de travail, périodes de balance.", href: "/audit/planification", phase: 1 },
+  knowledge: { title: "Prise de connaissance", subtitle: "Sections rédigées par l'auditeur : activité, organisation, environnement, systèmes, parties liées, audit précédent, risques.", href: "/audit/connaissance", phase: 2 },
+  controls: { title: "Contrôle interne", subtitle: "Risques et contrôles saisis par l'auditeur, avec l'appréciation de la conception et du fonctionnement.", href: "/audit/controle-interne", phase: 3 },
+  cycles: { title: "Contrôle des cycles", subtitle: "Cycle et feuille maîtresse à gauche ; programme de travail, feuilles de travail et échantillons du cycle choisi à droite.", href: "/audit/cycles", phase: 4 },
+  misstatements: { title: "Écarts d'audit", subtitle: "Écarts relevés, effet cumulé sur le résultat et comparaison au seuil de signification.", href: "/audit/ecarts", phase: 5 },
+  findings: { title: "Points d'audit", subtitle: "Constats communiqués à la direction et leur statut.", href: "/audit/points", phase: 5 },
+  summary: { title: "Synthèse et clôture", subtitle: "Avancement, points bloquants, conclusion et dossier de synthèse (PDF).", href: "/audit/synthese", phase: 6 },
+  followup: { title: "Suivi des recommandations", subtitle: "Mise en œuvre des recommandations, y compris après la clôture de la mission.", href: "/audit/suivi", phase: 7 },
+};
+export function AuditView({ tab }: { tab?: AuditTab }) {
+  const screen = tab ? AUDIT_SCREENS[tab] : null;
   return (
     <div>
       <PageHeader
-        title="Audit"
-        subtitle="Démarche en 7 étapes : planification, prise de connaissance, contrôle interne, tests d'audit, analyse des constats, rapport, suivi des recommandations."
+        title={screen?.title ?? "Accueil de la mission"}
+        subtitle={tab === "cycles" ? undefined : (screen?.subtitle ?? "Où en est la mission et par où commencer. Le dossier client et la mission active se règlent dans la barre du haut.")}
+        info={tab === "cycles" ? <>{screen?.subtitle} {DISCLAIMER}</> : DISCLAIMER}
       />
-      <p className="mb-4 rounded-md bg-slate-50 p-3 text-xs text-slate-600">{DISCLAIMER}</p>
-      <OrgGate>{(org) => <Missions key={org.id} orgId={org.id} />}</OrgGate>
+      <OrgGate>{(org) => <Missions key={org.id} orgId={org.id} tab={tab} />}</OrgGate>
     </div>
   );
 }
 
-function Missions({ orgId }: { orgId: string }) {
-  const qc = useQueryClient();
-  const [sel, setSel] = useState<string | null>(null);
-  const list = useQuery({
-    queryKey: ["audits", orgId],
-    queryFn: () => api(`/organizations/${orgId}/audits`, z.array(auditEngagementSchema)),
-  });
-  const current = list.data?.find((e) => e.id === sel) ?? null;
-  const reload = () => qc.invalidateQueries({ queryKey: ["audits", orgId] });
+function Missions({ orgId, tab }: { orgId: string; tab?: AuditTab }) {
+  const { missions, current, select, isLoading, reload } = useMission();
+  const [creating, setCreating] = useState(false);
+  if (isLoading) return <Loading />;
+
+  if (!tab) {
+    return (
+      <div className="space-y-4">
+        {missions.length === 0 && <EmptyBox>Aucune mission. Créez-en une ci-dessous.</EmptyBox>}
+        {current && <MissionHome base={`/organizations/${orgId}/audits/${current.id}`} />}
+        {missions.length > 0 && <MissionTable missions={missions} sel={current?.id ?? null} onSelect={select} />}
+        {creating || missions.length === 0 ? (
+          <NewEngagement orgId={orgId} onCreated={(e) => { select(e.id); setCreating(false); reload(); }} />
+        ) : (
+          <Button variant="outline" onClick={() => setCreating(true)}>Nouvelle mission…</Button>
+        )}
+      </div>
+    );
+  }
+  if (!current) {
+    return (
+      <EmptyBox>
+        Aucune mission pour ce dossier client.{" "}
+        <Link className="font-medium underline" href="/audit">Créer une mission d&apos;audit</Link>.
+      </EmptyBox>
+    );
+  }
+  return <Screen key={current.id} orgId={orgId} e={current} tab={tab} />;
+}
+
+/** Accueil de la mission : les 5 étapes (les 5 paniers), par où commencer et les chiffres clés. */
+function MissionHome({ base }: { base: string }) {
+  const router = useRouter();
+  const q = useQuery({ queryKey: ["audit-dashboard", base], queryFn: () => api(`${base}/dashboard`, loose) });
+  const d = q.data;
+  const pr = (d?.procedures ?? {}) as Row;
+  const wp = (d?.workpapers ?? {}) as Row;
+  const fi = (d?.findings ?? {}) as Row;
+  const ms = (d?.misstatements ?? {}) as Row;
+  const th = (d?.thresholds ?? {}) as Row;
+  const blockers = Array.isArray(d?.blockers) ? (d.blockers as unknown[]).length : 0;
+  const tile = (label: string, value: string, sub?: string) => (
+    <div className="rounded-lg border border-slate-200 bg-white p-3">
+      <div className="text-xs text-slate-500">{label}</div>
+      <div className="text-lg font-semibold tabular">{value}</div>
+      {sub && <div className="text-xs text-slate-500">{sub}</div>}
+    </div>
+  );
   return (
     <div className="space-y-4">
-      {list.isLoading && <Loading />}
-      {list.error != null && <ErrorBox error={list.error} />}
-      {list.data && list.data.length === 0 && <EmptyBox>Aucune mission. Créez-en une ci-dessous.</EmptyBox>}
-      {list.data && list.data.length > 0 && (
-        <Card>
-          <CardTitle>Missions</CardTitle>
-          <ul className="space-y-1 text-sm">
-            {list.data.map((e) => (
-              <li key={e.id}>
-                <button className={`underline ${e.id === sel ? "font-semibold" : ""}`} onClick={() => setSel(e.id)}>{e.title}</button>{" "}
-                <span className="text-xs text-slate-500">{e.date_from} → {e.date_to} · seuil {money(e.materiality)}</span>{" "}
-                <Badge tone={e.status === "closed" ? "neutral" : "info"}>{e.status === "closed" ? "Clôturée" : "Ouverte"}</Badge>
-              </li>
-            ))}
-          </ul>
-        </Card>
+      <StepStrip base={base} onGo={(href) => router.push(href)} />
+      {d && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" data-testid="mission-tiles">
+          {tile("Seuil de signification", money(th.overall), `travail ${money(th.performance ?? th.working)}`)}
+          {tile("Procédures", `${Number(pr.done ?? 0) + Number(pr.not_applicable ?? 0)}/${str(pr.total, "0")}`, `${str(pr.reviewed, "0")} revue(s)`)}
+          {tile("Feuilles de travail", `${str(wp.concluded, "0")}/${str(wp.total, "0")}`, "conclues")}
+          {tile("Écarts non corrigés", money(ms.net_effect_result), "effet net sur le résultat")}
+          {tile("Points d'audit", str(fi.total, "0"), `${str(fi.high, "0")} à risque élevé`)}
+        </div>
       )}
-      {current ? (
-        <Engagement key={current.id} orgId={orgId} e={current} onChanged={reload} />
-      ) : (
-        <NewEngagement orgId={orgId} onCreated={(e) => { setSel(e.id); reload(); }} />
+      {d && blockers > 0 && (
+        <p className="text-sm text-slate-700">
+          {blockers} point(s) bloquant(s) avant la clôture : voir <Link className="font-medium underline" href="/audit/synthese">Synthèse et clôture</Link>.
+        </p>
       )}
-      {current && <button className="text-xs underline" onClick={() => setSel(null)}>Nouvelle mission…</button>}
     </div>
+  );
+}
+
+function MissionTable({ missions, sel, onSelect }: { missions: AuditEngagement[]; sel: string | null; onSelect: (id: string) => void }) {
+  return (
+    <Card className="overflow-x-auto">
+      <CardTitle>Missions</CardTitle>
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="text-xs text-slate-500">
+            <th className="pr-4">Mission</th><th className="pr-4">Période</th><th className="pr-4" data-num>Seuil</th><th className="pl-2">Statut</th><th />
+          </tr>
+        </thead>
+        <tbody>
+          {missions.map((e) => (
+            <tr key={e.id} className={cn("border-t border-slate-100", e.id === sel && "bg-slate-50")}>
+              <td className="pr-4 font-medium">{e.title}</td>
+              <td className="pr-4 text-xs text-slate-600">{e.date_from} → {e.date_to}</td>
+              <td className="tabular pr-4">{money(e.materiality)}</td>
+              <td className="pl-2">
+                {e.status === "closed" ? <StatusChip status="validated" label="Clôturée" /> : <StatusChip status="progress" label="Ouverte" />}
+              </td>
+              <td className="text-right">
+                <Button size="sm" variant={e.id === sel ? "primary" : "outline"} onClick={() => onSelect(e.id)}>
+                  {e.id === sel ? "Active" : "Activer"}
+                </Button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   );
 }
 
@@ -117,58 +181,28 @@ function NewEngagement({ orgId, onCreated }: { orgId: string; onCreated: (e: Aud
   );
 }
 
-function Engagement({ orgId, e, onChanged }: { orgId: string; e: AuditEngagement; onChanged: () => void }) {
+/** Contenu d'un écran de la mission active. L'identité de la mission est dans la barre du haut, pas répétée ici. */
+function Screen({ orgId, e, tab }: { orgId: string; e: AuditEngagement; tab: AuditTab }) {
   const qc = useQueryClient();
+  const { author, reload } = useMission();
   const base = `/organizations/${orgId}/audits/${e.id}`;
   const open = e.status === "open";
-  const [tab, setTab] = useState<Tab>("summary");
-  const [author, setAuthor] = useState(e.created_by);
   const changed = () => {
-    onChanged();
+    reload();
     qc.invalidateQueries({ queryKey: ["audit-dashboard", base] });
     qc.invalidateQueries({ queryKey: ["audit-lead", base] });
     qc.invalidateQueries({ queryKey: ["audit-phases", base] });
   };
   return (
     <div className="space-y-4">
-      <Card>
-        <CardTitle hint={open ? "Ouverte" : `Clôturée par ${e.closed_by}`}>{e.title}</CardTitle>
-        <p className="text-sm">
-          {e.date_from} → {e.date_to} · {e.currency} · seuil global <strong>{money(e.materiality)}</strong>
-          {e.performance_materiality ? <> · seuil de travail <strong>{money(e.performance_materiality)}</strong></> : " · seuils non planifiés"}
-        </p>
-        {open && (
-          <label className="mt-2 block max-w-xs text-xs text-slate-600">Intervenant (nom enregistré sur les travaux)
-            <input className={fieldClass} value={author} onChange={(ev) => setAuthor(ev.target.value)} />
-          </label>
-        )}
-      </Card>
-      <PhaseStrip base={base} onGo={(n) => setTab(TABS.find((t) => t[2] === n)![0])} />
-      <div role="tablist" aria-label="Mission" className="flex flex-wrap gap-1 border-b border-slate-200">
-        {TABS.map(([k, label]) => (
-          <button
-            key={k}
-            role="tab"
-            aria-selected={tab === k}
-            className={`rounded-t-md px-3 py-1.5 text-sm ${tab === k ? "border border-b-white border-slate-200 bg-white font-semibold" : "text-slate-600 hover:text-slate-900"}`}
-            onClick={() => setTab(k)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel">
-        {tab === "summary" && <SummaryTab base={base} e={e} onChanged={changed} />}
-        {tab === "planning" && <PlanningTab base={base} open={open} onSaved={changed} />}
-        {tab === "lead" && <LeadTab base={base} open={open} author={author} />}
-        {tab === "program" && <ProgramTab base={base} open={open} author={author} />}
-        {tab === "work" && <WorkTab base={base} open={open} author={author} />}
-        {tab === "misstatements" && <MisstatementsTab base={base} open={open} author={author} />}
-        {tab === "findings" && <FindingsTab base={base} open={open} author={author} />}
-        {tab === "knowledge" && <KnowledgeTab base={base} open={open} author={author} />}
-        {tab === "controls" && <ControlsTab base={base} open={open} author={author} />}
-        {tab === "followup" && <FollowupTab base={base} author={author} />}
-      </div>
+      {tab === "summary" && <SummaryTab base={base} e={e} onChanged={changed} />}
+      {tab === "planning" && <PlanningTab base={base} open={open} onSaved={changed} />}
+      {tab === "cycles" && <CycleWorkspace base={base} open={open} author={author} />}
+      {tab === "misstatements" && <MisstatementsTab base={base} open={open} author={author} />}
+      {tab === "findings" && <FindingsTab base={base} open={open} author={author} />}
+      {tab === "knowledge" && <KnowledgeTab base={base} open={open} author={author} />}
+      {tab === "controls" && <ControlsTab base={base} open={open} author={author} />}
+      {tab === "followup" && <FollowupTab base={base} author={author} />}
     </div>
   );
 }

@@ -24,3 +24,22 @@ body {
 .tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* Tableaux denses mais lisibles : montants à droite, chiffres tabulaires, surlignage au survol. */
+main table td.tabular,
+main table th[data-num] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+main table tbody tr:hover {
+  background-color: #f1f5f9;
+}
+main table th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+main table td,
+main table th {
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+}

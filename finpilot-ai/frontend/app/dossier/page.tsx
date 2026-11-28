@@ -1,5 +1,5 @@
-import { DossierView } from "@/features/dossier/dossier-view";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <DossierView />;
+  redirect("/dossiers#actif");
 }

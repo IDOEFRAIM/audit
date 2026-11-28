@@ -44,7 +44,7 @@ export function SummaryTab({ base, e, onChanged }: { base: string; e: AuditEngag
         {tile("Points d'audit", s(fi.total, "0"), `${s(fi.high, "0")} à risque élevé`)}
       </div>
       <Card>
-        <CardTitle>Anomalies non corrigées</CardTitle>
+        <CardTitle>Écarts non corrigés</CardTitle>
         <p className="text-sm">Effet net sur le résultat <strong className="tabular">{money(ms.net_effect_result)}</strong> · brut {money(ms.gross_effect_result)}</p>
         {ms.exceeds_materiality != null && <Badge tone={ms.exceeds_materiality ? "bad" : "ok"}>{ms.exceeds_materiality ? "Seuil de signification atteint" : "Sous le seuil de signification"}</Badge>}
         <Limit>{s(ms.reading, "")}</Limit>
@@ -54,7 +54,7 @@ export function SummaryTab({ base, e, onChanged }: { base: string; e: AuditEngag
         <a className="text-sm underline" href={`${API_BASE}${base}/report.pdf`} target="_blank" rel="noreferrer">Télécharger le dossier de synthèse (PDF)</a>
         {" · "}
         <a className="text-sm underline" href={`${API_BASE}${base}/export.csv`}>Export CSV des feuilles</a>
-        <Limit>Le dossier reprend les seuils, la prise de connaissance, le contrôle interne, le programme et ses visas, les feuilles maîtresses, les feuilles de travail, les anomalies, les points d&apos;audit, le suivi des recommandations et la conclusion saisie par l&apos;auditeur. Ce n&apos;est pas un rapport d&apos;audit.</Limit>
+        <Limit>Le dossier reprend les seuils, la prise de connaissance, le contrôle interne, le programme et ses visas, les feuilles maîtresses, les feuilles de travail, les écarts, les points d&apos;audit, le suivi des recommandations et la conclusion saisie par l&apos;auditeur. Ce n&apos;est pas un rapport d&apos;audit.</Limit>
       </Card>
       {e.status === "open" ? (
         <Card>

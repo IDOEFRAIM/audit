@@ -6,34 +6,67 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states";
+import { StatusChip, type Status } from "@/components/ui/status";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { nextStep, missionSteps, type StepState } from "./steps";
 import { Limit, RISK, RISK_TONE, type Row, areaCls, asRows, loose, looseList, s } from "./common";
 
-const STATE: Record<string, { label: string; tone: "ok" | "warn" | "neutral" }> = {
-  done: { label: "Faite", tone: "ok" },
-  in_progress: { label: "En cours", tone: "warn" },
-  not_started: { label: "Non commencée", tone: "neutral" },
+const STATE: Record<StepState, { label: string; status: Status }> = {
+  done: { label: "Faite", status: "validated" },
+  in_progress: { label: "En cours", status: "progress" },
+  not_started: { label: "À faire", status: "todo" },
 };
 
-/** Les 7 étapes de la démarche, avec l'avancement factuel de chacune (comptage de ce qui est saisi). */
-export function PhaseStrip({ base, onGo }: { base: string; onGo: (n: number) => void }) {
-  const q = useQuery({ queryKey: ["audit-phases", base], queryFn: () => api(`${base}/phases`, looseList) });
-  if (!q.data) return null;
+/** Données des 5 étapes de la mission (partagées avec la barre supérieure par la même clé de requête). */
+export function useMissionSteps(base: string | null) {
+  const q = useQuery({
+    queryKey: ["audit-phases", base],
+    queryFn: () => api(`${base}/phases`, looseList),
+    enabled: base != null,
+  });
+  return { ...q, steps: q.data ? missionSteps(q.data) : null };
+}
+
+/**
+ * Les 5 étapes de la mission, identiques aux 5 paniers du menu, avec l'avancement factuel de chacune
+ * (comptage de ce qui est saisi, sans jugement). Chaque carte ouvre l'écran correspondant.
+ */
+export function StepStrip({ base, onGo }: { base: string; onGo: (href: string) => void }) {
+  const { steps } = useMissionSteps(base);
+  if (!steps) return null;
+  const next = nextStep(steps);
   return (
-    <ol aria-label="Démarche d'audit" className="grid gap-2 sm:grid-cols-4 lg:grid-cols-7">
-      {q.data.map((p) => {
-        const st = STATE[s(p.state)] ?? STATE.not_started;
-        return (
-          <li key={s(p.number)}>
-            <button className="h-full w-full rounded-md border border-slate-200 bg-white p-2 text-left text-xs hover:bg-slate-50" onClick={() => onGo(Number(p.number))}>
-              <span className="font-semibold">{s(p.number)}. {s(p.label)}</span>
-              <span className="mt-1 block"><Badge tone={st.tone}>{st.label}</Badge></span>
-              <span className="mt-1 block text-slate-500">{s(p.detail)}</span>
+    <div className="space-y-2">
+      <ol aria-label="Étapes de la mission" className="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
+        {steps.map((st) => (
+          <li key={st.n}>
+            <button
+              type="button"
+              className={cn(
+                "h-full w-full rounded-md border bg-white p-3 text-left text-xs hover:bg-slate-50",
+                next?.n === st.n ? "border-slate-900" : "border-slate-200",
+              )}
+              onClick={() => onGo(st.href)}
+            >
+              <span className="font-semibold">{st.n}. {st.label}</span>
+              <span className="mt-1 block"><StatusChip status={STATE[st.state].status} label={STATE[st.state].label} /></span>
+              <span className="mt-1 block text-slate-600">{st.detail}</span>
+              {st.parts.length > 1 && (
+                <span className="mt-1 block space-y-0.5 text-[11px] text-slate-500">
+                  {st.parts.map((p) => <span key={p} className="block">{p}</span>)}
+                </span>
+              )}
             </button>
           </li>
-        );
-      })}
-    </ol>
+        ))}
+      </ol>
+      {next && (
+        <p className="text-sm text-slate-700">
+          Par où commencer : <button type="button" className="font-medium underline" onClick={() => onGo(next.href)}>{next.n}. {next.label}</button>
+        </p>
+      )}
+    </div>
   );
 }
 

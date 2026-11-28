@@ -1,0 +1,141 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { ChatView } from "@/features/ai/chat-view";
+import { money } from "@/features/audit/common";
+import { useMissionSteps } from "@/features/audit/method-tabs";
+import { Embedded } from "@/components/ui/card";
+import { Drawer } from "@/components/ui/drawer";
+import { fieldClass } from "@/components/ui/states";
+import { ProgressBar, StatusChip } from "@/components/ui/status";
+import { fetchHealth } from "@/lib/api";
+import { useMission } from "@/lib/mission-context";
+import { useOrg } from "@/lib/org-context";
+import { cn } from "@/lib/utils";
+
+/** Avancement de la mission en 5 étapes, les mêmes que les 5 paniers du menu. */
+function MissionProgress({ base }: { base: string }) {
+  const { steps } = useMissionSteps(base);
+  if (!steps) return null;
+  const done = steps.filter((x) => x.state === "done").length;
+  return (
+    <div className="flex items-center gap-2" title="Étapes de la mission faites (les 5 paniers du menu)">
+      <span className="w-24"><ProgressBar done={done} total={steps.length} label="Avancement de la mission" /></span>
+      <span className="text-xs font-medium tabular">{done}/{steps.length}</span>
+    </div>
+  );
+}
+
+/** Point de synchronisation avec le serveur d'analyse : vert quand il répond, rouge sinon (le détail n'apparaît qu'en cas de problème). */
+function ServerDot() {
+  const { isError, isPending } = useQuery({ queryKey: ["health"], queryFn: fetchHealth });
+  const label = isPending ? "Connexion au serveur…" : isError ? "Serveur d'analyse injoignable" : "Serveur connecté";
+  return (
+    <>
+      <span
+        role="status"
+        aria-label={label}
+        title={label}
+        className={cn("h-2.5 w-2.5 shrink-0 rounded-full", isPending ? "bg-slate-300" : isError ? "bg-red-600" : "bg-emerald-500")}
+      />
+      {isError && <span role="alert" className="text-xs font-medium text-red-700">Serveur injoignable</span>}
+    </>
+  );
+}
+
+/** Barre supérieure unique : dossier client › mission active | période | seuil | avancement, assistant. */
+export function Topbar({ onMenu }: { onMenu: () => void }) {
+  const { orgs, active, setActiveId } = useOrg();
+  const { missions, current, select, base, author, setAuthor } = useMission();
+  const [assistant, setAssistant] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        setAssistant((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const sel = cn(fieldClass, "h-8 w-auto max-w-56 text-xs font-medium");
+  return (
+    <header className="sticky top-0 z-30 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 bg-white px-3 py-1.5">
+      <button
+        type="button"
+        aria-label="Menu"
+        className="rounded-md border border-slate-300 px-2 py-1 text-xs md:hidden"
+        onClick={onMenu}
+      >
+        ☰
+      </button>
+      <Link href="/audit" className="text-sm font-semibold tracking-tight">FinPilot AI</Link>
+      <span aria-hidden="true" className="hidden h-5 w-px bg-slate-200 sm:block" />
+      <ServerDot />
+      {orgs.length > 0 && (
+        <select
+          aria-label="Dossier client"
+          className={sel}
+          value={active?.id ?? ""}
+          onChange={(e) => setActiveId(e.target.value)}
+        >
+          {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </select>
+      )}
+      {active && (
+        <>
+          <span aria-hidden="true" className="text-slate-400">›</span>
+          {missions.length > 0 && current ? (
+            <select aria-label="Mission active" className={sel} value={current.id} onChange={(e) => select(e.target.value)}>
+              {missions.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
+            </select>
+          ) : (
+            <Link href="/audit" className="text-xs text-slate-600 underline">Aucune mission d&apos;audit</Link>
+          )}
+        </>
+      )}
+      {current && (
+        <>
+          <span className="hidden text-xs text-slate-600 lg:inline">
+            {current.date_from} → {current.date_to}
+          </span>
+          <span className="hidden text-xs text-slate-600 lg:inline">
+            Seuil global <strong className="tabular text-slate-900">{money(current.materiality)}</strong>
+          </span>
+          {current.status === "closed" && <StatusChip status="validated" label="Clôturée" />}
+          {base && <MissionProgress base={base} />}
+        </>
+      )}
+      <div className="ml-auto flex items-center gap-2">
+        {current?.status === "open" && (
+          <label className="hidden items-center gap-1 text-xs text-slate-600 xl:flex">
+            Intervenant
+            <input
+              aria-label="Intervenant (nom enregistré sur les travaux)"
+              className={cn(fieldClass, "h-8 w-40 text-xs")}
+              value={author}
+              onChange={(e) => setAuthor(e.target.value)}
+            />
+          </label>
+        )}
+        <button
+          type="button"
+          onClick={() => setAssistant(true)}
+          title="Poser une question sur vos chiffres (Alt+A)"
+          className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+        >
+          ✨ Assistant Audit
+        </button>
+      </div>
+      <Drawer open={assistant} title="Assistant Audit" onClose={() => setAssistant(false)}>
+        <Embedded>
+          <ChatView />
+        </Embedded>
+      </Drawer>
+    </header>
+  );
+}

@@ -7,6 +7,7 @@ Analyse comptable et financière locale (SYSCOHADA en cible prudente). **Le mote
 > Gestion documentaire (pièces justificatives, extraction, rattachements, justification des écritures) : voir [docs/documents.md](docs/documents.md) ; migration `0009`.
 >
 > Pilote comptable : voir [docs/pilote.md](docs/pilote.md) (lancement, jeux fictifs, attendus, limites) et [docs/pilote-session.md](docs/pilote-session.md).
+> Navigation par paniers et ergonomie : voir [docs/navigation.md](docs/navigation.md).
 > Déploiement serveur (une commande) : voir [docs/deploiement.md](docs/deploiement.md).
 >
 > Phase 7 en cours (fiabilisation, investigation des variations, dossiers et versions de données, rapport éditable ; protocole d'évaluation restant) ; après `git pull`, appliquer les migrations (non destructives, sauvegardez `backend/data/finpilot.db`) : `alembic upgrade head`. Tests frontend : `npm test` (Vitest). : voir [docs/phase7.md](docs/phase7.md).

@@ -7,15 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { EmptyBox, ErrorBox, Loading } from "@/components/ui/states";
 import { api } from "@/lib/api";
-import { CYCLE_LABEL, Limit, PROC_STATUS, type Row, areaCls, inputCls, loose, looseList, s } from "./common";
+import { CYCLE_LABEL, Limit, PROC_STATUS, ProcStatusChip, type Row, areaCls, inputCls, loose, looseList, s } from "./common";
 
 const ASSERT: Record<string, string> = {
   E: "Existence", C: "Exhaustivité", A: "Exactitude", V: "Évaluation", S: "Séparation des exercices", D: "Droits et obligations", P: "Présentation",
 };
-const TONE: Record<string, "neutral" | "info" | "ok" | "warn"> = { not_started: "neutral", in_progress: "info", done: "ok", not_applicable: "warn" };
-
 /** Programme de travail par cycle et assertion, avec visas préparateur / réviseur (personnes distinctes). */
-export function ProgramTab({ base, open, author }: { base: string; open: boolean; author: string }) {
+export function ProgramTab({ base, open, author, cycle }: { base: string; open: boolean; author: string; cycle?: string | null }) {
   const qc = useQueryClient();
   const key = ["audit-program", base];
   const q = useQuery({ queryKey: key, queryFn: () => api(`${base}/program`, looseList) });
@@ -26,36 +24,41 @@ export function ProgramTab({ base, open, author }: { base: string; open: boolean
   };
   const init = useMutation({ mutationFn: () => api(`${base}/program/init`, looseList, { json: {} }), onSuccess: refresh });
   const [nf, setNf] = useState({ cycle: "journal", title: "", assertions: "" });
+  const nfc = cycle ? { ...nf, cycle } : nf;
   const add = useMutation({
-    mutationFn: () => api(`${base}/program`, loose, { json: nf }),
+    mutationFn: () => api(`${base}/program`, loose, { json: nfc }),
     onSuccess: () => { setNf({ ...nf, title: "", assertions: "" }); refresh(); },
   });
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
   const procs = q.data!;
-  const cycles = [...new Set(procs.map((p) => s(p.cycle)))];
+  const cycles = [...new Set(procs.map((p) => s(p.cycle)))].filter((c) => cycle == null || c === cycle);
   const done = procs.filter((p) => p.status === "done" || p.status === "not_applicable").length;
   const reviewed = procs.filter((p) => p.reviewed_by).length;
   return (
     <div className="space-y-4">
       <Card>
-        <CardTitle hint={`${done}/${procs.length} terminées · ${reviewed} revues`}>Programme de travail</CardTitle>
+        <CardTitle hint={`${done}/${procs.length} terminées · ${reviewed} revues`}>{cycle ? `Programme de travail — ${CYCLE_LABEL[cycle] ?? cycle}` : "Programme de travail"}</CardTitle>
         {procs.length === 0 && <EmptyBox>Programme vide. Chargez la bibliothèque de procédures ou ajoutez les vôtres.</EmptyBox>}
+        {cycle != null && procs.length > 0 && cycles.length === 0 && <EmptyBox>Aucune procédure pour ce cycle.</EmptyBox>}
         {open && (
-          <div className="mt-2 flex flex-wrap items-end gap-3">
-            <Button disabled={init.isPending} onClick={() => init.mutate()}>Charger la bibliothèque de procédures</Button>
-            <label className="text-xs text-slate-600">Cycle<input className={inputCls} value={nf.cycle} onChange={(e) => setNf({ ...nf, cycle: e.target.value })} /></label>
-            <label className="min-w-64 flex-1 text-xs text-slate-600">Nouvelle procédure<input className={inputCls} value={nf.title} onChange={(e) => setNf({ ...nf, title: e.target.value })} /></label>
-            <label className="text-xs text-slate-600">Assertions (E C A V S D P)<input className={inputCls} value={nf.assertions} onChange={(e) => setNf({ ...nf, assertions: e.target.value })} /></label>
-            <Button disabled={nf.title.trim().length < 3 || add.isPending} onClick={() => add.mutate()}>Ajouter</Button>
-          </div>
+          <details className="mt-2" open={procs.length === 0}>
+            <summary className="cursor-pointer select-none text-xs text-slate-600">Charger la bibliothèque ou ajouter une procédure</summary>
+            <div className="mt-2 flex flex-wrap items-end gap-3">
+              <Button disabled={init.isPending} onClick={() => init.mutate()}>Charger la bibliothèque de procédures</Button>
+              <label className="text-xs text-slate-600">Cycle<input className={inputCls} value={nfc.cycle} disabled={Boolean(cycle)} onChange={(e) => setNf({ ...nf, cycle: e.target.value })} /></label>
+              <label className="min-w-64 flex-1 text-xs text-slate-600">Nouvelle procédure<input className={inputCls} value={nf.title} onChange={(e) => setNf({ ...nf, title: e.target.value })} /></label>
+              <label className="text-xs text-slate-600">Assertions (E C A V S D P)<input className={inputCls} value={nf.assertions} onChange={(e) => setNf({ ...nf, assertions: e.target.value })} /></label>
+              <Button disabled={nf.title.trim().length < 3 || add.isPending} onClick={() => add.mutate()}>Ajouter</Button>
+            </div>
+          </details>
         )}
         {(init.error ?? add.error) != null && <div className="mt-2"><ErrorBox error={init.error ?? add.error} /></div>}
         <Limit>Bibliothèque de travail générique, à adapter ; non conforme à une norme d&apos;audit et non validée. Toute modification d&apos;une procédure efface ses visas.</Limit>
       </Card>
       {cycles.map((c) => (
         <Card key={c}>
-          <CardTitle>Cycle : {CYCLE_LABEL[c] ?? c}</CardTitle>
+          {cycle == null && <CardTitle>Cycle : {CYCLE_LABEL[c] ?? c}</CardTitle>}
           <ul className="space-y-3">
             {procs.filter((p) => s(p.cycle) === c).map((p) => <Procedure key={s(p.id)} base={base} p={p} open={open} author={author} onChanged={refresh} />)}
           </ul>
@@ -84,7 +87,7 @@ function Procedure({ base, p, open, author, onChanged }: { base: string; p: Row;
     <li className="rounded-md border border-slate-200 p-3 text-sm" data-testid={`proc-${s(p.id)}`}>
       <div className="flex flex-wrap items-center gap-2">
         <strong>{s(p.title)}</strong>
-        <Badge tone={TONE[s(p.status)] ?? "neutral"}>{PROC_STATUS[s(p.status)] ?? s(p.status)}</Badge>
+        <ProcStatusChip value={s(p.status)} />
         {s(p.assertions, "").split(" ").filter(Boolean).map((a) => <span key={a} title={ASSERT[a]} className="rounded bg-slate-100 px-1 text-xs">{a}</span>)}
         {p.test_code != null && <Badge tone="info">Test automatique</Badge>}
         {asCount(p.workpaper_ids) > 0 && <span className="text-xs text-slate-500">{asCount(p.workpaper_ids)} feuille(s) liée(s)</span>}

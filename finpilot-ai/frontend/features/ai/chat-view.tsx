@@ -166,7 +166,8 @@ export function ChatView() {
     <div>
       <PageHeader
         title="Analyste IA"
-        subtitle="Le moteur comptable calcule ; l'IA locale interprète et explique. Ce n'est ni un audit ni un avis professionnel."
+        subtitle="Posez une question sur vos chiffres : le moteur comptable calcule, l'IA locale explique."
+        info="Ce n'est ni un audit ni un avis professionnel : l'IA n'effectue aucun calcul et peut se tromper."
       />
       <OrgGate>{(org) => <Chat key={org.id} orgId={org.id} />}</OrgGate>
     </div>

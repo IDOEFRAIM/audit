@@ -1,5 +1,5 @@
-import { SettingsView } from "@/features/settings/settings-view";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <SettingsView />;
+  redirect("/dossiers#parametres");
 }

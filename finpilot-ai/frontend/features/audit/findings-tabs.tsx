@@ -11,7 +11,7 @@ import { FINDING_STATUS, Limit, MS_KIND, MS_STATUS, RISK, RISK_TONE, type Row, a
 
 type Line = { account: string; side: "debit" | "credit"; amount: string };
 
-/** Anomalies relevées : écriture de correction proposée (effets calculés), décision de l'entité, cumul. */
+/** Écarts relevés (anomalies au sens des normes) : écriture de correction proposée (effets calculés), décision de l'entité, cumul. */
 export function MisstatementsTab({ base, open, author }: { base: string; open: boolean; author: string }) {
   const qc = useQueryClient();
   const key = ["audit-ms", base];
@@ -20,21 +20,6 @@ export function MisstatementsTab({ base, open, author }: { base: string; open: b
     qc.invalidateQueries({ queryKey: key });
     qc.invalidateQueries({ queryKey: ["audit-dashboard", base] });
   };
-  const [f, setF] = useState({ description: "", kind: "factual", cycle: "" });
-  const [lines, setLines] = useState<Line[]>([{ account: "", side: "debit", amount: "" }, { account: "", side: "credit", amount: "" }]);
-  const add = useMutation({
-    mutationFn: () => api(`${base}/misstatements`, loose, {
-      json: {
-        description: f.description, kind: f.kind, cycle: f.cycle || null, created_by: author,
-        lines: lines.filter((l) => l.account && l.amount).map((l) => ({ account: l.account, [l.side]: l.amount })),
-      },
-    }),
-    onSuccess: () => {
-      setF({ description: "", kind: "factual", cycle: "" });
-      setLines([{ account: "", side: "debit", amount: "" }, { account: "", side: "credit", amount: "" }]);
-      refresh();
-    },
-  });
   const [decider, setDecider] = useState("");
   const decide = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) => api(`${base}/misstatements/${id}/decision`, loose, { json: { status, decided_by: decider } }),
@@ -44,11 +29,10 @@ export function MisstatementsTab({ base, open, author }: { base: string; open: b
   if (q.error) return <ErrorBox error={q.error} />;
   const items = asRows(q.data!.items);
   const sm = (q.data!.summary ?? {}) as Row;
-  const tot = (side: "debit" | "credit") => lines.filter((l) => l.side === side).reduce((a, l) => a + (Number(l.amount) || 0), 0);
   return (
     <div className="space-y-4">
       <Card data-testid="ms-summary">
-        <CardTitle hint={`seuil global ${money(sm.overall_materiality)}`}>Cumul des anomalies non corrigées</CardTitle>
+        <CardTitle hint={`seuil global ${money(sm.overall_materiality)}`}>Cumul des écarts non corrigés</CardTitle>
         <p className="text-sm">
           Effet net sur le résultat <strong className="tabular">{money(sm.net_effect_result)}</strong> · brut {money(sm.gross_effect_result)} · capitaux propres {money(sm.net_effect_equity)} · {s(sm.undecided)} sans décision · {s(sm.below_trivial)} insignifiante(s) exclue(s)
         </p>
@@ -57,10 +41,10 @@ export function MisstatementsTab({ base, open, author }: { base: string; open: b
         )}
         <Limit>{s(sm.reading, "")} Les effets sont calculés à partir des lignes de l&apos;écriture de correction (comptes de gestion et capitaux propres).</Limit>
       </Card>
-      {items.length === 0 && <EmptyBox>Aucune anomalie relevée.</EmptyBox>}
+      {items.length === 0 && <EmptyBox>Aucun écart relevé.</EmptyBox>}
       {items.length > 0 && (
         <Card className="overflow-x-auto">
-          <CardTitle>Anomalies relevées</CardTitle>
+          <CardTitle>Écarts relevés</CardTitle>
           {open && <label className="mb-2 block max-w-xs text-xs text-slate-600">Décision prise par (entité)<input className={inputCls} value={decider} onChange={(e) => setDecider(e.target.value)} /></label>}
           <table className="w-full text-left text-xs">
             <thead><tr className="text-slate-500"><th className="pr-2">Description</th><th className="pr-2">Nature</th><th className="pr-2">Écriture</th><th className="pr-2">Effet résultat</th><th className="pr-2">Effet CP</th><th className="pr-2">Statut</th><th /></tr></thead>
@@ -88,41 +72,65 @@ export function MisstatementsTab({ base, open, author }: { base: string; open: b
           {decide.error != null && <div className="mt-2"><ErrorBox error={decide.error} /></div>}
         </Card>
       )}
-      {open && (
-        <Card>
-          <CardTitle>Nouvelle anomalie (écriture de correction proposée)</CardTitle>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="text-xs text-slate-600 sm:col-span-2">Description<input className={inputCls} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
-            <label className="text-xs text-slate-600">Nature
-              <select className={inputCls} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
-                {Object.entries(MS_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </label>
-          </div>
-          <table className="mt-2 text-xs">
-            <tbody>
-              {lines.map((l, i) => (
-                <tr key={i}>
-                  <td className="pr-2"><input aria-label={`Compte ${i + 1}`} className={inputCls} placeholder="Compte" value={l.account} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, account: e.target.value } : x)))} /></td>
-                  <td className="pr-2">
-                    <select aria-label={`Sens ${i + 1}`} className={inputCls} value={l.side} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, side: e.target.value as Line["side"] } : x)))}>
-                      <option value="debit">Débit</option><option value="credit">Crédit</option>
-                    </select>
-                  </td>
-                  <td><input aria-label={`Montant ${i + 1}`} className={inputCls} inputMode="decimal" placeholder="Montant" value={l.amount} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="mt-2 flex items-center gap-3">
-            <Button onClick={() => setLines([...lines, { account: "", side: "debit", amount: "" }])}>Ajouter une ligne</Button>
-            <span className={`text-xs ${tot("debit") === tot("credit") ? "text-slate-500" : "text-red-700"}`}>Débit {tot("debit")} / crédit {tot("credit")} (affichage indicatif ; contrôle exact côté serveur)</span>
-          </div>
-          <div className="mt-2"><Button disabled={f.description.trim().length < 3 || !author.trim() || add.isPending} onClick={() => add.mutate()}>Enregistrer l&apos;anomalie</Button></div>
-          {add.error != null && <div className="mt-2"><ErrorBox error={add.error} /></div>}
-        </Card>
-      )}
+      {open && <NewMisstatement base={base} author={author} onCreated={refresh} />}
     </div>
+  );
+}
+
+/** Formulaire d'un écart d'audit (écriture de correction proposée) ; réutilisé depuis le contrôle des cycles. */
+export function NewMisstatement({ base, author, cycle, onCreated }: { base: string; author: string; cycle?: string | null; onCreated?: () => void }) {
+  const qc = useQueryClient();
+  const [f, setF] = useState({ description: "", kind: "factual" });
+  const [lines, setLines] = useState<Line[]>([{ account: "", side: "debit", amount: "" }, { account: "", side: "credit", amount: "" }]);
+  const add = useMutation({
+    mutationFn: () => api(`${base}/misstatements`, loose, {
+      json: {
+        description: f.description, kind: f.kind, cycle: cycle || null, created_by: author,
+        lines: lines.filter((l) => l.account && l.amount).map((l) => ({ account: l.account, [l.side]: l.amount })),
+      },
+    }),
+    onSuccess: () => {
+      setF({ description: "", kind: "factual" });
+      setLines([{ account: "", side: "debit", amount: "" }, { account: "", side: "credit", amount: "" }]);
+      qc.invalidateQueries({ queryKey: ["audit-ms", base] });
+      qc.invalidateQueries({ queryKey: ["audit-dashboard", base] });
+      onCreated?.();
+    },
+  });
+  const tot = (side: "debit" | "credit") => lines.filter((l) => l.side === side).reduce((a, l) => a + (Number(l.amount) || 0), 0);
+  return (
+    <Card>
+      <CardTitle hint={cycle ? `cycle ${cycle}` : undefined}>Nouvel écart (écriture de correction proposée)</CardTitle>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="text-xs text-slate-600 sm:col-span-2">Description<input className={inputCls} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
+        <label className="text-xs text-slate-600">Nature
+          <select className={inputCls} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
+            {Object.entries(MS_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+      </div>
+      <table className="mt-2 text-xs">
+        <tbody>
+          {lines.map((l, i) => (
+            <tr key={i}>
+              <td className="pr-2"><input aria-label={`Compte ${i + 1}`} className={inputCls} placeholder="Compte" value={l.account} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, account: e.target.value } : x)))} /></td>
+              <td className="pr-2">
+                <select aria-label={`Sens ${i + 1}`} className={inputCls} value={l.side} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, side: e.target.value as Line["side"] } : x)))}>
+                  <option value="debit">Débit</option><option value="credit">Crédit</option>
+                </select>
+              </td>
+              <td><input aria-label={`Montant ${i + 1}`} className={inputCls} inputMode="decimal" placeholder="Montant" value={l.amount} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="mt-2 flex items-center gap-3">
+        <Button onClick={() => setLines([...lines, { account: "", side: "debit", amount: "" }])}>Ajouter une ligne</Button>
+        <span className={`text-xs ${tot("debit") === tot("credit") ? "text-slate-500" : "text-red-700"}`}>Débit {tot("debit")} / crédit {tot("credit")} (affichage indicatif ; contrôle exact côté serveur)</span>
+      </div>
+      <div className="mt-2"><Button disabled={f.description.trim().length < 3 || !author.trim() || add.isPending} onClick={() => add.mutate()}>Enregistrer l&apos;écart</Button></div>
+      {add.error != null && <div className="mt-2"><ErrorBox error={add.error} /></div>}
+    </Card>
   );
 }
 

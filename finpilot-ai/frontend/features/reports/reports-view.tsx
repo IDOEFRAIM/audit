@@ -177,7 +177,11 @@ function Reports({ orgId }: { orgId: string }) {
 export function ReportsView() {
   return (
     <div>
-      <PageHeader title="Rapports" subtitle="Export PDF d'aide à l'analyse — non certifié, ne remplace pas un audit." />
+      <PageHeader
+        title="Rapports"
+        subtitle="Exports PDF d'aide à l'analyse."
+        info="Document non certifié : il ne remplace pas un audit ni l'avis d'un professionnel."
+      />
       <OrgGate>{(org) => <Reports key={org.id} orgId={org.id} />}</OrgGate>
     </div>
   );

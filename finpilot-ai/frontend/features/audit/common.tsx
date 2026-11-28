@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
+import { StatusChip, type Status } from "@/components/ui/status";
 import { formatNumber } from "@/lib/format";
 
 export type Row = Record<string, unknown>;
@@ -46,9 +47,22 @@ export function Limit({ children }: { children: React.ReactNode }) {
   return <p className="mt-2 text-xs text-slate-500">{children}</p>;
 }
 
+const REVIEW_STATUS: Record<string, Status> = {
+  no_exception: "validated", explained: "validated", unresolved: "anomaly", not_concluded: "progress",
+};
+const PROC_CHIP: Record<string, Status> = { not_started: "todo", in_progress: "progress", done: "validated" };
+
+/** Conclusion d'une feuille de travail, dans le système de statuts commun (libellé métier conservé). */
 export function StatusBadge({ value }: { value: string | null | undefined }) {
-  if (!value) return <Badge tone="neutral">Sans conclusion</Badge>;
-  return <Badge tone={REVIEW_TONE[value] ?? "neutral"}>{REVIEW[value] ?? value}</Badge>;
+  if (!value) return <StatusChip status="todo" label="Sans conclusion" />;
+  return <StatusChip status={REVIEW_STATUS[value] ?? "todo"} label={REVIEW[value] ?? value} />;
+}
+
+/** Statut d'une procédure du programme (À faire / En cours / Validé ; « non applicable » reste neutre). */
+export function ProcStatusChip({ value }: { value: string }) {
+  const st = PROC_CHIP[value];
+  if (!st) return <Badge tone="neutral">{PROC_STATUS[value] ?? value}</Badge>;
+  return <StatusChip status={st} label={PROC_STATUS[value]} />;
 }
 
 export function LinesTable({ rows, max = 30 }: { rows: Row[]; max?: number }) {

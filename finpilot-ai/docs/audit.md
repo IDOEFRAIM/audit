@@ -8,7 +8,8 @@ Le moteur **calcule et dépiste** de façon déterministe et reproductible (Deci
 Il couvre aussi la demande « médecin des entreprises » côté analyse financière, avec deux outils existants : le diagnostic de performance (contributions au résultat compte par compte) et le tableau emplois-ressources (utilisation du capital et des emprunts). Voir la dernière section.
 
 ## Démarche en 7 étapes
-La page Audit suit la méthodologie d'une mission, avec un bandeau d'avancement factuel (comptage de ce qui est saisi, sans jugement de qualité) :
+> **Navigation (mise à jour)** : les « onglets » ci-dessous sont maintenant des écrans distincts regroupés en paniers ; l'onglet « Anomalies » de l'audit s'appelle **« Écarts d'audit »**, et les feuilles maîtresses, le programme et les travaux se consultent en écran partagé (« Révision par cycle »).
+Les écrans d'audit (voir [navigation.md](navigation.md) : paniers, adresses `/audit/...`) suivent la méthodologie d'une mission, avec un bandeau d'avancement factuel (comptage de ce qui est saisi, sans jugement de qualité) :
 
 | Étape | Où dans l'outil |
 |---|---|

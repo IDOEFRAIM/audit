@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/ui/info-tip";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -376,7 +377,12 @@ function Workspace({ orgId }: { orgId: string }) {
         <p className="mt-2 text-xs text-slate-500">
           Résultat immédiat, sans IA, rattaché à la version courante des données. Le seuil est un réglage de travail, pas une norme.
         </p>
-        {base.data?.mapping_disclaimer && <p className="mt-1 text-xs text-amber-900">{base.data.mapping_disclaimer}</p>}
+        {base.data?.mapping_disclaimer && (
+          <p className="mt-1 flex items-center gap-2 text-xs text-amber-900">
+            <InfoTip tone="warn" label="Avertissement sur le mapping comptable">{base.data.mapping_disclaimer}</InfoTip>
+            Mapping simplifié, non validé
+          </p>
+        )}
       </Card>
       {run.error != null && <ErrorBox error={run.error} />}
       {run.data && <DiagnosticResult d={run.data} orgId={orgId} />}
@@ -393,7 +399,8 @@ export function DiagnosticView() {
     <div>
       <PageHeader
         title="Diagnostic financier"
-        subtitle="Performance sur plusieurs périodes : variations, contributions par compte, qualité des données — sans verdict global."
+        subtitle="Performance sur plusieurs périodes : variations, contributions par compte, qualité des données."
+        info="Aucun verdict global : le diagnostic présente des faits calculés et leurs limites."
       />
       <OrgGate>{(org) => <Workspace key={org.id} orgId={org.id} />}</OrgGate>
     </div>

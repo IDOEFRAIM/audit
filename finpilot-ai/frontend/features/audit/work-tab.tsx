@@ -12,7 +12,17 @@ import { auditReviewSchema, auditTestInfoSchema, auditWorkpaperSchema, type Audi
 import { LinesTable, Limit, REVIEW, StatusBadge, type Row, areaCls, asRows, inputCls, loose, looseList, money, s } from "./common";
 
 /** Tests d'écritures, échantillonnage (taille MUS, tirage), feuilles de travail, valeurs auditées, évaluation. */
-export function WorkTab({ base, open, author }: { base: string; open: boolean; author: string }) {
+export function WorkTab({
+  base, open, author, ids, excludeIds, tools = true,
+}: {
+  base: string; open: boolean; author: string;
+  /** Ne montrer que ces feuilles (feuilles liées aux procédures d'un cycle). */
+  ids?: string[];
+  /** Masquer ces feuilles (déjà affichées ailleurs). */
+  excludeIds?: string[];
+  /** Tests d'écritures et échantillonnage (hors cycle). */
+  tools?: boolean;
+}) {
   const qc = useQueryClient();
   const wk = useQuery({ queryKey: ["workpapers", base], queryFn: () => api(`${base}/workpapers`, z.array(auditWorkpaperSchema)) });
   const catalog = useQuery({ queryKey: ["audit-tests"], queryFn: () => api("/audit/tests", z.array(auditTestInfoSchema)) });
@@ -24,9 +34,10 @@ export function WorkTab({ base, open, author }: { base: string; open: boolean; a
     mutationFn: (code: string) => api(`${base}/tests`, auditWorkpaperSchema, { json: { code, created_by: author } }),
     onSuccess: refresh,
   });
+  const shown = wk.data?.filter((w) => (!ids || ids.includes(w.id)) && !(excludeIds ?? []).includes(w.id));
   return (
     <div className="space-y-4">
-      {open && (
+      {open && tools && (
         <Card>
           <CardTitle hint="seuil de travail de la planification">Tests sur les écritures</CardTitle>
           <ul className="grid gap-2 sm:grid-cols-2">
@@ -42,11 +53,15 @@ export function WorkTab({ base, open, author }: { base: string; open: boolean; a
           {run.error != null && <div className="mt-2"><ErrorBox error={run.error} /></div>}
         </Card>
       )}
-      {open && <Sampling base={base} author={author} onDone={refresh} />}
+      {open && tools && <Sampling base={base} author={author} onDone={refresh} />}
       {wk.isLoading && <Loading />}
       {wk.error != null && <ErrorBox error={wk.error} />}
-      {wk.data && wk.data.length === 0 && <EmptyBox>Aucune feuille de travail : exécutez un test, tirez un échantillon ou figez les feuilles maîtresses.</EmptyBox>}
-      {wk.data?.map((w) => <Workpaper key={w.id} base={base} w={w} open={open} onChanged={refresh} />)}
+      {shown && shown.length === 0 && (
+        <EmptyBox>
+          {ids ? "Aucune feuille de travail liée aux procédures de ce cycle : exécutez le test d'une procédure." : "Aucune feuille de travail : exécutez un test, tirez un échantillon ou figez les feuilles maîtresses."}
+        </EmptyBox>
+      )}
+      {shown?.map((w) => <Workpaper key={w.id} base={base} w={w} open={open} onChanged={refresh} />)}
     </div>
   );
 }

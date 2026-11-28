@@ -209,3 +209,53 @@ def parse_period(d_from: date, d_to: date) -> None:
 def positive(m: Decimal) -> None:
     if m <= 0:
         raise ConflictError("Le seuil de signification doit être strictement positif.")
+
+
+LEDGER_MAX = 500
+
+
+def account_ledger(session: Session, org_id: str, e: AuditEngagement, account: str) -> dict[str, Any]:
+    """Grand livre d'un compte : écritures du journal de la version courante dans la période de la mission,
+    avec solde cumulé (Decimal). Lecture seule ; sans journal importé, l'indisponibilité est explicite."""
+    try:
+        lines, ver = load_lines(session, org_id, e)
+    except ConflictError as exc:
+        return {"status": "unavailable", "reason": exc.message, "account": account, "lines": []}
+    mine = sorted((x for x in lines if x.account_code == account), key=lambda x: (x.entry_date, x.source_row))
+    out: list[dict[str, Any]] = []
+    running = Decimal(0)
+    total_d = total_c = Decimal(0)
+    for x in mine:
+        running += x.debit - x.credit
+        total_d += x.debit
+        total_c += x.credit
+        if len(out) < LEDGER_MAX:
+            out.append(
+                {
+                    "source_row": x.source_row,
+                    "entry_id": x.entry_id,
+                    "entry_date": x.entry_date.isoformat(),
+                    "journal_code": x.journal_code,
+                    "description": x.description,
+                    "debit": str(x.debit),
+                    "credit": str(x.credit),
+                    "balance": str(running),
+                }
+            )
+    return {
+        "status": "completed",
+        "account": account,
+        "data_version_id": ver.id,
+        "period": {"from": e.date_from.isoformat(), "to": e.date_to.isoformat()},
+        "count": len(mine),
+        "truncated": len(mine) > LEDGER_MAX,
+        "total_debit": str(total_d),
+        "total_credit": str(total_c),
+        "balance": str(total_d - total_c),
+        "lines": out,
+        "limits": (
+            "Mouvements du journal dans la période de la mission, hors solde d'ouverture : "
+            "ce n'est pas le solde de la balance."
+        ),
+    }
+

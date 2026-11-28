@@ -2,7 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuditView } from "./audit-view";
+import { MissionProvider } from "@/lib/mission-context";
+import { AuditView, type AuditTab } from "./audit-view";
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/audit" }));
 
 vi.mock("@/lib/org-context", () => ({
   useOrg: () => ({ active: { id: "o1", name: "Dossier" }, orgs: [], isLoading: false, error: null }),
@@ -35,6 +39,21 @@ const PLANNING = {
   plan: null, cycles: [{ key: "sales", label: "Ventes – clients", prefixes: ["41", "70"] }], cycles_note: "Regroupement de travail.",
   balance_periods: [], balance_period_n: null, balance_period_n1: null, practice_note: "Repères non normatifs.", assertions: {},
 };
+
+const PROC = {
+  id: "p1", cycle: "purchases", title: "Rapprocher les achats des factures", status: "in_progress", assertions: "E C", test_code: null,
+  workpaper_ids: ["w1"], conclusion: null, na_reason: null, prepared_by: null, reviewed_by: null,
+};
+const LEAD_OK = {
+  status: "completed", period_n: "2024-12", period_n1: "2023-12", threshold: "140000", checks: {}, notes: [], limits: "l", cycles_note: "c",
+  cycles: [{ key: "purchases", label: "Achats – fournisseurs", significant_accounts: 1, total_n: "100", total_delta: "10",
+    accounts: [{ account: "601000", label: "Achats de marchandises", n: "100", n1: "90", delta: "10", delta_pct: "11.11", of_threshold_pct: "1", journal_movement: "10", significant: true, flags: ["Variation ≥ seuil"] }] }],
+};
+const LEDGER = {
+  status: "completed", account: "601000", count: 1, truncated: false, total_debit: "1000000.0000", total_credit: "0.0000", balance: "1000000.0000", limits: "Mouvements du journal, hors ouverture.",
+  lines: [{ source_row: 2, entry_id: "P001", entry_date: "2024-01-10", journal_code: "AC", description: "Achat", debit: "1000000.0000", credit: "0.0000", balance: "1000000.0000" }],
+};
+const LEAD_NONE = { status: "unavailable", reason: "Aucune balance N retenue (planification).", available_periods: [] };
 
 const PHASES = [
   ["Planification", "not_started", "Seuils non planifiés"], ["Prise de connaissance", "in_progress", "1/7 sections rédigées"],
@@ -74,24 +93,22 @@ function mock(calls: Call[], extra: Record<string, unknown> = {}) {
     return new Response(JSON.stringify(out[key]), { status: 200, headers: { "Content-Type": "application/json" } });
   }));
 }
-const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AuditView /></QueryClientProvider>);
-const openMission = async () => userEvent.click(await screen.findByRole("button", { name: "Mission test" }));
-const openTab = async (name: string) => userEvent.click(await screen.findByRole("tab", { name }));
-afterEach(() => vi.unstubAllGlobals());
+const show = (tab?: AuditTab) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MissionProvider><AuditView tab={tab} /></MissionProvider></QueryClientProvider>);
+afterEach(() => { vi.unstubAllGlobals(); push.mockClear(); });
 
 describe("AuditView", () => {
   it("avertissement, liste des missions, création impossible sans seuil ni justification", async () => {
     mock([]);
     show();
     expect(await screen.findByText(/Aucune assurance ni conformité réglementaire/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Créer la mission" })).toBeDisabled();
     expect(await screen.findByText("Mission test")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Nouvelle mission…" }));
+    expect(screen.getByRole("button", { name: "Créer la mission" })).toBeDisabled();
   });
 
   it("synthèse : points bloquants affichés et clôture impossible tant qu'il en reste", async () => {
     mock([]);
-    show();
-    await openMission();
+    show("summary");
     const list = await screen.findByRole("list", { name: "Points bloquants" });
     expect(within(list).getByText(/Procédure « X »/)).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/Conclusion de l'auditeur/), "Conclusion rédigée par l'auditeur.");
@@ -100,12 +117,10 @@ describe("AuditView", () => {
     expect(screen.getByText("Sous le seuil de signification")).toBeInTheDocument();
   });
 
-  it("travaux : exceptions visibles, limite affichée, conclusion nominative requise", async () => {
+  it("travaux d'un cycle : exceptions visibles, limite affichée, conclusion nominative requise", async () => {
     const calls: Call[] = [];
-    mock(calls);
-    show();
-    await openMission();
-    await openTab("Travaux et échantillons");
+    mock(calls, { [`GET ${B}/program`]: [PROC], [`GET ${B}/lead-schedule`]: LEAD_NONE });
+    show("cycles");
     expect(await screen.findByText("Sans conclusion")).toBeInTheDocument();
     expect(screen.getByText(/pas une irrégularité/)).toBeInTheDocument();
     const save = screen.getByRole("button", { name: "Enregistrer la conclusion" });
@@ -121,9 +136,7 @@ describe("AuditView", () => {
   it("planification : repère indisponible signalé (jamais zéro), seuils envoyés avec justification", async () => {
     const calls: Call[] = [];
     mock(calls);
-    show();
-    await openMission();
-    await openTab("Planification");
+    show("planning");
     const ta = await screen.findByTestId("bm-total_assets");
     expect(ta).toHaveTextContent("Indisponible");
     expect(ta).toHaveTextContent("Classification du bilan non déclarée");
@@ -138,18 +151,16 @@ describe("AuditView", () => {
     });
   });
 
-  it("anomalies : l'écriture de correction est envoyée ligne à ligne (les effets sont calculés par le serveur)", async () => {
+  it("écarts d'audit : l'écriture de correction est envoyée ligne à ligne (les effets sont calculés par le serveur)", async () => {
     const calls: Call[] = [];
     mock(calls);
-    show();
-    await openMission();
-    await openTab("Anomalies");
+    show("misstatements");
     await userEvent.type(await screen.findByLabelText("Description"), "Facture non provisionnée");
     await userEvent.type(screen.getByLabelText("Compte 1"), "601000");
     await userEvent.type(screen.getByLabelText("Montant 1"), "1200");
     await userEvent.type(screen.getByLabelText("Compte 2"), "401000");
     await userEvent.type(screen.getByLabelText("Montant 2"), "1200");
-    await userEvent.click(screen.getByRole("button", { name: "Enregistrer l'anomalie" }));
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer l'écart" }));
     await waitFor(() => expect(calls.some((c) => c.key === `POST ${B}/misstatements`)).toBe(true));
     expect(calls.find((c) => c.key === `POST ${B}/misstatements`)!.body).toMatchObject({
       kind: "factual", created_by: "A. Auditeur",
@@ -157,24 +168,78 @@ describe("AuditView", () => {
     });
   });
 
-  it("démarche en 7 étapes : l'avancement est affiché et chaque étape ouvre son onglet", async () => {
+  it("accueil de la mission : 5 étapes, les mêmes que les 5 paniers, et par où commencer", async () => {
     mock([]);
     show();
-    await openMission();
-    const strip = await screen.findByRole("list", { name: "Démarche d'audit" });
-    expect(within(strip).getAllByRole("listitem")).toHaveLength(7);
-    expect(within(strip).getByText("1/7 sections rédigées")).toBeInTheDocument();
-    await userEvent.click(within(strip).getByRole("button", { name: /Prise de connaissance/ }));
+    const strip = await screen.findByRole("list", { name: "Étapes de la mission" });
+    const items = within(strip).getAllByRole("listitem");
+    expect(items).toHaveLength(5);
+    expect(items.map((i) => within(i).getByRole("button").textContent)).toEqual([
+      expect.stringContaining("1. Mission & Cadrage"), expect.stringContaining("2. Planification & Risques"),
+      expect.stringContaining("3. Contrôle des Cycles"), expect.stringContaining("4. Synthèse & Supervision"), expect.stringContaining("5. Rapports & Clôture"),
+    ]);
+    expect(items[0]).toHaveTextContent("Faite"); // le cadrage : mission créée
+    expect(items[1]).toHaveTextContent("0/3 volets faits"); // planification + connaissance + contrôle interne
+    expect(screen.getByText(/Par où commencer/)).toHaveTextContent("2. Planification & Risques");
+    expect(await screen.findByTestId("mission-tiles")).toHaveTextContent("Procédures");
+    await userEvent.click(within(strip).getByRole("button", { name: /Contrôle des Cycles/ }));
+    expect(push).toHaveBeenCalledWith("/audit/cycles");
+  });
+
+  it("prise de connaissance : sections rédigées affichées avec leur auteur", async () => {
+    mock([]);
+    show("knowledge");
     expect(await screen.findByLabelText("Activité de l'entité")).toHaveValue("Négoce.");
     expect(screen.getByText(/Rédigé par A. Auditeur/)).toBeInTheDocument();
+  });
+
+  it("contrôle des cycles : 3 colonnes (cycles, feuille maîtresse, diligences), sans changer de page", async () => {
+    mock([], { [`GET ${B}/program`]: [PROC], [`GET ${B}/lead-schedule`]: LEAD_OK });
+    show("cycles");
+    const cycles = await screen.findByRole("navigation", { name: "Cycles" });
+    expect(within(cycles).getByRole("button", { name: /Achats – fournisseurs/, pressed: true })).toHaveTextContent("1 ≥ seuil");
+    const lead = screen.getByRole("region", { name: "Feuille maîtresse" });
+    const heads = within(await within(lead).findByRole("table")).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(heads).toEqual(["Compte", "Libellé", "N", "N-1", "Var %"]);
+    const side = screen.getByRole("region", { name: "Diligences et visas" });
+    expect(within(side).getByText("Rapprocher les achats des factures")).toBeInTheDocument();
+    expect(within(side).getByText(/Feuilles de travail — Achats – fournisseurs/)).toBeInTheDocument();
+    expect(within(side).getByText("Éléments clés au-dessus du seuil")).toBeInTheDocument(); // feuille liée à la procédure
+    expect(within(side).getByRole("button", { name: "Viser (préparateur)" })).toBeInTheDocument(); // visas à côté des chiffres
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("grand livre : un compte de la feuille maîtresse s'ouvre dans un tiroir", async () => {
+    mock([], { [`GET ${B}/program`]: [PROC], [`GET ${B}/lead-schedule`]: LEAD_OK, [`GET ${B}/ledger?account=601000`]: LEDGER });
+    show("cycles");
+    await userEvent.click(await screen.findByRole("button", { name: "Grand livre du compte 601000" }));
+    const dlg = await screen.findByRole("dialog", { name: /Grand livre — 601000/ });
+    expect(await within(dlg).findByTestId("ledger-totals")).toHaveTextContent("1 écriture(s)");
+    expect(within(dlg).getByText("P001")).toBeInTheDocument();
+    expect(within(dlg).getByText(/hors ouverture/)).toBeInTheDocument();
+  });
+
+  it("ajustement proposé depuis le cycle : l'écart est envoyé avec le cycle sélectionné", async () => {
+    const calls: Call[] = [];
+    mock(calls, { [`GET ${B}/program`]: [PROC], [`GET ${B}/lead-schedule`]: LEAD_OK });
+    show("cycles");
+    await userEvent.click(await screen.findByRole("button", { name: "+ Proposer un ajustement" }));
+    const dlg = await screen.findByRole("dialog", { name: /Proposer un ajustement/ });
+    await userEvent.type(within(dlg).getByLabelText("Description"), "Facture non provisionnée");
+    await userEvent.type(within(dlg).getByLabelText("Compte 1"), "601000");
+    await userEvent.type(within(dlg).getByLabelText("Montant 1"), "1200");
+    await userEvent.type(within(dlg).getByLabelText("Compte 2"), "401000");
+    await userEvent.type(within(dlg).getByLabelText("Montant 2"), "1200");
+    await userEvent.click(within(dlg).getByRole("button", { name: "Enregistrer l'écart" }));
+    await waitFor(() => expect(calls.some((c) => c.key === `POST ${B}/misstatements`)).toBe(true));
+    expect(calls.find((c) => c.key === `POST ${B}/misstatements`)!.body).toMatchObject({ cycle: "purchases", created_by: "A. Auditeur", kind: "factual" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument()); // fermé après l'enregistrement
   });
 
   it("suivi : point en retard signalé, entrée envoyée avec le nom de l'intervenant", async () => {
     const calls: Call[] = [];
     mock(calls);
-    show();
-    await openMission();
-    await openTab("Suivi des recommandations");
+    show("followup");
     expect(await screen.findByText("En retard")).toBeInTheDocument();
     expect(screen.getByTestId("followup-summary")).toHaveTextContent("en retard : 1");
     await userEvent.selectOptions(screen.getByLabelText("Statut du suivi"), "implemented");

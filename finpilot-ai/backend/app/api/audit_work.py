@@ -80,6 +80,13 @@ def lead(org_id: str, aid: str, db: Db) -> dict[str, Any]:
     return work.lead_schedule(db, org_id, svc.get_engagement(db, org_id, aid))
 
 
+@router.get(f"{Base}/ledger")
+def ledger(
+    org_id: str, aid: str, db: Db, account: Annotated[str, Query(min_length=1, max_length=30)]
+) -> dict[str, Any]:
+    return svc.account_ledger(db, org_id, svc.get_engagement(db, org_id, aid), account.strip())
+
+
 @router.post(f"{Base}/lead-schedule/freeze", status_code=201)
 def freeze(org_id: str, aid: str, body: AuthorIn, db: Db) -> dict[str, Any]:
     _writable(db, org_id)

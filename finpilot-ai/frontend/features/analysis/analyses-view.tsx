@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/ui/info-tip";
 import { OrgGate } from "@/components/org-gate";
 import { PageHeader } from "@/components/ui/card";
 import { EmptyBox, ErrorBox, Loading } from "@/components/ui/states";
@@ -23,8 +24,9 @@ function Body({ orgId }: { orgId: string }) {
     <div className="space-y-4">
       {bar}
       {a.mapping_disclaimer && (
-        <p role="note" className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
-          {a.mapping_disclaimer}
+        <p className="flex items-center gap-2 text-xs text-amber-900">
+          <InfoTip tone="warn" label="Avertissement sur le mapping comptable">{a.mapping_disclaimer}</InfoTip>
+          Mapping simplifié, non validé
         </p>
       )}
       <CompareCard orgId={orgId} periods={a.periods} source={filters.source} currency={filters.currency} />
@@ -38,7 +40,8 @@ export function AnalysesView() {
     <div>
       <PageHeader
         title="Analyses financières"
-        subtitle="Chaque indicateur indique sa formule, ses comptes sources et ses hypothèses ; sinon « Données insuffisantes »."
+        subtitle="Indicateurs avec formule, comptes sources et hypothèses."
+        info="Chaque indicateur indique sa formule, ses comptes sources et ses hypothèses ; sans données suffisantes, il affiche « Données insuffisantes » et jamais zéro."
       />
       <OrgGate>{(org) => <Body key={org.id} orgId={org.id} />}</OrgGate>
     </div>
