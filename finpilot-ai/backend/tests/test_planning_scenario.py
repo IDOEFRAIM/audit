@@ -86,15 +86,30 @@ def test_scenario_a_full_mission(
     # --- travaux, équipe, calendrier
     tasks = a.get(f"{b}/tasks")
     rows = tasks["tasks"]
-    assert len(rows) == 24 and all(t["owner_id"] and t["start_date"] and t["end_date"] for t in rows)
-    assert all(t["reviewer_id"] and t["reviewer_id"] != t["owner_id"] for t in rows if t["review_required"])
+    assert len(rows) > 24 and all(t["owner_id"] and t["start_date"] and t["end_date"] for t in rows)
+    bad = [(t["title"][:40], t["owner_id"], t["reviewer_id"]) for t in rows
+           if t["review_required"] and (not t["reviewer_id"] or t["reviewer_id"] == t["owner_id"])]
+    assert not bad, [(u["title"][:30], u["reasons"][:3]) for u in ctx["st5"]["reviewers"]["unresolved"][:3]]
     assert all(t["end_date"] <= "2025-04-30" for t in rows)
     assert any(t["title"].startswith("Entretien avec le gérant") and t["origin"] == "manual" for t in rows)
     assert tasks["check"]["feasible"] is True and not [
         i for i in tasks["check"]["issues"] if i["severity"] == "error"
     ]
+    # --- couverture : aucun objectif retenu sans travail ni décision ; risques tous adressés ; chaîne complète
+    cov = a.get(f"{b}/coverage")
+    assert cov["program_exists"] and cov["totals"]["uncovered"] == 0 and cov["totals"]["no_program"] == 0, cov["totals"]
+    assert cov["summary"]["risks_without_task"] == 0 and cov["summary"]["tasks_without_owner"] == 0
+    assert cov["summary"]["review_gaps"] == 0
+    shared = [o for c in cov["cycles"] for o in c["objectives"] if o["state"] == "shared"]
+    assert shared, "un travail doit pouvoir couvrir plusieurs objectifs (pas une tâche par objectif)"
+    risk_tasks = [t for t in rows if (t["template_key"] or "").startswith("risk:")]
+    assert {"risk:closing_entries", "risk:duplicates", "risk:unusual_balances"} <= {t["template_key"] for t in risk_tasks}
+    assert all(t["documents"] and t["deliverable"] for t in risk_tasks)  # modèles documentés
     wl = a.get(f"{b}/workload")["people"]
     assert len(wl) == 4 and not any(p["overloaded"] for p in wl)
+    revs = ctx["st5"]["reviewers"]
+    assert not revs["unresolved"] and sum(Decimal(p["review_hours"]) for p in wl) > 0  # revue incluse dans la charge
+    assert all(Decimal(p["planned_hours"]) == Decimal(p["exec_hours"]) + Decimal(p["review_hours"]) for p in wl)
     for t in rows:  # les indisponibilités déclarées sont respectées par le calendrier proposé
         if t["owner_id"] == ctx["ids"]["Aïcha"]:
             assert not ("2025-02-03" <= t["start_date"] <= "2025-02-07" and t["end_date"] <= "2025-02-07")

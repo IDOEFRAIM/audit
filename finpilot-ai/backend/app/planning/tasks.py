@@ -249,10 +249,10 @@ def generate_program(
                 description="Hypothèse d'estimation à confirmer (aucun historique).",
             )
     for cyc in sorted(included):
-        for key, title, wtype, step, hrs, skills, assertion in lib.CYCLE_TASKS.get(cyc, []):
+        for key, title, wtype, step, hrs, skills, covers in lib.CYCLE_TASKS.get(cyc, []):
             tk = f"{cyc}:{key}"
-            tobj = [o for o in objs if o.cycle_key == cyc and assertion in o.assertions]
-            trisk = [r for r in risks if r.cycle_key == cyc and assertion in r.assertions]
+            tobj = [o for o in objs if o.cycle_key == cyc and set(covers) & set(o.assertions)]
+            trisk = [r for r in risks if r.cycle_key == cyc and set(covers) & set(r.assertions)]
             if not tobj and not trisk:
                 continue  # pas de raison d'être : aucune tâche générique
             prio = (
@@ -281,6 +281,44 @@ def generate_program(
                 t = have[tk]
                 t.objective_ids = sorted(set(t.objective_ids) | {o.id for o in tobj})
                 t.risk_ids = sorted(set(t.risk_ids) | {r.id for r in trisk})
+    # --- travaux de réponse aux risques (modèles RISK_TASKS) : un travail peut répondre à plusieurs risques
+    from app.planning import risks as rk
+
+    answerable = [
+        r
+        for r in session.scalars(select(PlanRisk).where(PlanRisk.engagement_id == e.id))
+        if r.status != "rejected" and (r.cycle_key is None or r.cycle_key in included)
+    ]
+    for tpl in lib.RISK_TASKS:
+        matched = [r for r in answerable if set(tpl["triggers"]) & rk.risk_triggers(r.cycle_key, r.evidence)]
+        if not matched:
+            continue
+        key = f"risk:{tpl['key']}"
+        rids = sorted({r.id for r in matched if r.id})
+        oids = sorted({i for r in matched for i in (r.objective_ids or [])})
+        if key not in have:
+            high = any(r.inherent_level == "high" or r.significant for r in matched)
+            new(
+                key,
+                title=tpl["title"],
+                work_type=tpl["work_type"],
+                step="tests",
+                hours=Decimal(tpl["hours"]),
+                review_required=bool(tpl["supervision"]),
+                required_skills=list(tpl["skills"]),
+                cycle_keys=sorted({r.cycle_key for r in matched if r.cycle_key}),
+                priority="high" if high else "medium",
+                risk_ids=rids,
+                objective_ids=oids,
+                documents=list(tpl["documents"]),
+                deliverable=tpl["deliverable"],
+                description=f"Réponse prévisionnelle à {len(matched)} risque(s) : {tpl['applies']}. "
+                "Travail prévisionnel (non réalisé) ; heures = hypothèse à confirmer.",
+            )
+        elif not dry_run:
+            t = have[key]
+            t.risk_ids = sorted(set(t.risk_ids) | set(rids))
+            t.objective_ids = sorted(set(t.objective_ids) | set(oids))
     if dry_run:
         return {
             "created": len(created),
@@ -358,7 +396,11 @@ def team_people(session: Session, e: AuditEngagement) -> dict[str, sch.Person]:
     return out_
 
 
-def items_of(rows: list[PlanTask], owners: dict[str, str | None] | None = None) -> list[sch.Item]:
+def items_of(
+    rows: list[PlanTask],
+    owners: dict[str, str | None] | None = None,
+    reviewers: dict[str, str | None] | None = None,
+) -> list[sch.Item]:
     return [
         sch.Item(
             id=t.id,
@@ -369,7 +411,7 @@ def items_of(rows: list[PlanTask], owners: dict[str, str | None] | None = None) 
             owner=owners[t.id] if owners is not None and t.id in owners else t.owner_id,
             depends_on=list(t.depends_on),
             review_required=t.review_required,
-            reviewer=t.reviewer_id,
+            reviewer=reviewers[t.id] if reviewers is not None and t.id in reviewers else t.reviewer_id,
             contributors=list(t.contributor_ids),
             cancelled=t.status == "cancelled",
         )
@@ -381,9 +423,18 @@ def check(session: Session, e: AuditEngagement) -> dict[str, Any]:
     rows = tasks(session, e)
     h = cm.header(session, e)
     res = sch.check_schedule(
-        items_of(rows), calendar(session, e), team_people(session, e), h.deadline, e.date_from
+        items_of(rows),
+        calendar(session, e),
+        team_people(session, e),
+        h.deadline,
+        e.date_from,
+        review_ratio=review_ratio(h),
     )
     return {k: v for k, v in res.items()}
+
+
+def review_ratio(h: Any) -> Decimal:
+    return Decimal(str(cm.settings(h).get("review_hours_ratio", "0.15")))
 
 
 def propose_schedule(

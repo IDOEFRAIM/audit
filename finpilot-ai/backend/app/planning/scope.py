@@ -17,6 +17,7 @@ from app.audit import work
 from app.core.errors import ConflictError, NotFoundError, ValidationFailure
 from app.persistence.models import AuditEngagement, Document, ImportBatch
 from app.persistence.planning_models import PlanCycle, PlanDocument
+from app.planning import cache
 from app.planning import common as cm
 from app.planning import library as lib
 
@@ -84,6 +85,9 @@ def _checked_settings(s: dict[str, Any]) -> dict[str, Any]:
     imp = Decimal(str(s.get("importance_weight_pct", "5")))
     if imp <= 0 or imp > 100:
         raise ValidationFailure("Seuil d'importance d'un cycle : pourcentage entre 0 et 100.")
+    rr = Decimal(str(s.get("review_hours_ratio", "0.15")))
+    if rr < 0 or rr > 1:
+        raise ValidationFailure("Part d'heures de revue : entre 0 et 1.")
     by_cycle = s.get("variation_threshold_by_cycle") or {}
     if not isinstance(by_cycle, dict):
         raise ValidationFailure("Seuils de variation par cycle : dictionnaire {cycle: pourcentage}.")
@@ -95,6 +99,7 @@ def _checked_settings(s: dict[str, Any]) -> dict[str, Any]:
         "hours_per_day": str(hpd),
         "variation_threshold_pct": str(pct),
         "importance_weight_pct": str(imp),
+        "review_hours_ratio": str(rr),
         "variation_threshold_by_cycle": {k: str(Decimal(str(v))) for k, v in by_cycle.items()},
     }
 
@@ -328,6 +333,23 @@ def _pct(part: Decimal, whole: Decimal) -> str | None:
     return None if whole == 0 else str((part / whole * 100).quantize(Q2, ROUND_HALF_UP))
 
 
+def _journal_activity(session: Session, e: AuditEngagement) -> dict[str, Decimal] | None:
+    """Σ(débit + crédit) du journal par compte (version courante, période et devise de la mission). Mis en cache
+    par version de données : le journal n'est relu qu'après un changement de données."""
+
+    def compute() -> dict[str, Decimal] | None:
+        try:
+            lns, _ = svc.load_lines(session, e.organization_id, e)
+        except ConflictError:
+            return None
+        out: dict[str, Decimal] = {}
+        for ln in lns:
+            out[ln.account_code] = out.get(ln.account_code, ZERO) + ln.debit + ln.credit
+        return out
+
+    return cache.cached(("activity", *cache.data_key(session, e)), compute, copy_result=False)  # type: ignore[no-any-return]
+
+
 def account_mapping(session: Session, e: AuditEngagement) -> dict[str, Any]:
     """Rattache les comptes de la balance N (à défaut du journal) aux cycles de la mission."""
     org = e.organization_id
@@ -370,14 +392,7 @@ def account_mapping(session: Session, e: AuditEngagement) -> dict[str, Any]:
     importance_pct = Decimal(str(cm.settings(cm.header(session, e)).get("importance_weight_pct", "5")))
     total_abs = sum((abs(a["closing_n"]) for a in accounts.values()), ZERO)
     # activité = Σ(débit + crédit) du journal de la période : un cycle à gros flux et petit solde (trésorerie) compte
-    activity: dict[str, Decimal] | None = None
-    try:
-        lns, _ = svc.load_lines(session, org, e)
-        activity = {}
-        for ln in lns:
-            activity[ln.account_code] = activity.get(ln.account_code, ZERO) + ln.debit + ln.credit
-    except ConflictError:
-        activity = None
+    activity = _journal_activity(session, e)
     total_act = sum(activity.values(), ZERO) if activity else ZERO
     by_cycle: dict[str, list[str]] = {}
     unmapped: list[dict[str, Any]] = []

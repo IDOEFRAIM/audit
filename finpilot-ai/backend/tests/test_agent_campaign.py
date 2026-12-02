@@ -201,6 +201,8 @@ def test_agent_campaign(client: TestClient, org: str, imp: Importer) -> None:
     assert r9["evidence"] and all(e["facts"] and e["sources"] for e in r9["evidence"])
 
     # 10. « Risques importants sans aucun travail prévisionnel ? »
+    manual = a2.post(f"{b2}/risks", {"author": CHEF, "title": "Risque manuel sans travail (cas de contrôle)",
+                                    "cycle_key": "sales"}, expect=201)
     cov, ms = _timed(lambda: a2.post(f"{b2}/agent/tools/check_risk_coverage", {}))
     out.append(_rec(10, "Vérifie si notre planification comporte des risques importants qui ne sont couverts par aucun travail prévisionnel.", "planification validée (A)",
                     tools=["check_risk_coverage", "validate_planning"],
@@ -210,7 +212,7 @@ def test_agent_campaign(client: TestClient, org: str, imp: Importer) -> None:
                            "travaux n'était pas évaluée (le scénario A ne signalait rien alors que 5 risques d'écritures n'avaient aucun "
                            "travail). Corrigé : `without_task` et constat de validation `risk_without_task`.",
                     status="PASS"))
-    assert cov["data"]["without_task"], "les risques d'écritures sans travail doivent être listés"
+    assert manual["id"] in {x["id"] for x in cov["data"]["without_task"]}  # le contrôle fonctionne
     codes = {i["code"] for i in a2.get(f"{b2}/validation")["issues"]}
     assert "risk_without_task" in codes
 

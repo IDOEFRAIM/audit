@@ -58,8 +58,18 @@ def load_lines(
     if ver is None:
         raise ConflictError("Aucune donnée importée.")
     ids = versions.batch_ids_for(session, org_id, ver.id)
-    rows = session.scalars(
-        select(AccountingEntry)
+    # Colonnes seules (pas d'entités ORM) : lecture plus rapide sur les gros journaux, même résultat.
+    rows = session.execute(
+        select(
+            AccountingEntry.source_row,
+            AccountingEntry.entry_id,
+            AccountingEntry.entry_date,
+            AccountingEntry.account_code,
+            AccountingEntry.debit,
+            AccountingEntry.credit,
+            AccountingEntry.description,
+            AccountingEntry.journal_code,
+        )
         .where(
             AccountingEntry.organization_id == org_id,
             AccountingEntry.batch_id.in_(ids),
@@ -69,19 +79,7 @@ def load_lines(
         )
         .order_by(AccountingEntry.source_row)
     )
-    lines = [
-        eng.AuditLine(
-            r.source_row,
-            r.entry_id,
-            r.entry_date,
-            r.account_code,
-            r.debit,
-            r.credit,
-            r.description,
-            r.journal_code,
-        )
-        for r in rows
-    ]
+    lines = [eng.AuditLine(*r) for r in rows]
     return lines, ver
 
 

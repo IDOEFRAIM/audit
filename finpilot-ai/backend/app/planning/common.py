@@ -29,6 +29,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "variation_threshold_pct": "20",  # réglage de travail, non normatif : à contextualiser (voir par cycle)
     "variation_threshold_by_cycle": {},
     "importance_weight_pct": "5",
+    "review_hours_ratio": "0.15",  # hypothèse de travail : part des heures d'une tâche consacrée à sa revue
 }
 
 

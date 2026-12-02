@@ -114,8 +114,10 @@ def check_schedule(
     people: dict[str, Person],
     deadline: date | None,
     mission_start: date | None = None,
+    review_ratio: Decimal = ZERO,
 ) -> dict[str, object]:
-    """Contrôles de faisabilité et charge par personne. N'applique aucune correction : retourne des constats."""
+    """Contrôles de faisabilité et charge par personne. `review_ratio` : part des heures d'une tâche à revoir,
+    imputée au RÉVISEUR sur les derniers jours travaillés de la tâche (hypothèse de travail, configurable). N'applique aucune correction : retourne des constats."""
     live = [i for i in items if not i.cancelled]
     ids = {i.id for i in live}
     issues: list[dict[str, str | None]] = []
@@ -221,6 +223,38 @@ def check_schedule(
             planned_hours[i.owner] += i.hours
             for d in days:
                 load[i.owner][d] += share
+    exec_hours = dict(planned_hours)
+    review_hours: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    if review_ratio > 0:
+        # La revue suit la fin de la tâche : elle occupe, jour travaillé après jour travaillé, la capacité LIBRE du
+        # réviseur (premier créneau disponible). Si l'échéance (ou 60 jours) ne suffit pas, le reste est imputé au
+        # dernier jour et la surcharge qui en résulte est signalée : on ne masque jamais un manque de capacité.
+        for i in sorted(
+            (x for x in live if x.review_required and x.reviewer in people),
+            key=lambda x: (x.end or date.max, x.id),
+        ):
+            if not (i.hours and i.start and i.end and i.end >= i.start):
+                continue
+            rid = i.reviewer
+            assert rid is not None
+            rev = people[rid]
+            cap = daily_capacity(cal, rev)
+            remaining = i.hours * review_ratio
+            horizon = max(deadline, i.end) if deadline else i.end + timedelta(days=60)
+            d, last = i.end + timedelta(days=1), i.end
+            while remaining > 0 and d <= horizon:
+                if is_working(d, cal, rev):
+                    last = d
+                    free = cap - load[rid][d]
+                    if free > 0:
+                        put = min(remaining, free)
+                        load[rid][d] += put
+                        remaining -= put
+                d += timedelta(days=1)
+            if remaining > 0:
+                load[rid][last] += remaining
+            review_hours[rid] += i.hours * review_ratio
+            planned_hours[rid] += i.hours * review_ratio
     person_rows = []
     for pid, per in people.items():
         days_load = load.get(pid, {})
@@ -248,6 +282,8 @@ def check_schedule(
                 "person_id": pid,
                 "name": per.name,
                 "planned_hours": str(total.quantize(Q2, ROUND_HALF_UP)),
+                "exec_hours": str(exec_hours.get(pid, ZERO).quantize(Q2, ROUND_HALF_UP)),
+                "review_hours": str(review_hours.get(pid, ZERO).quantize(Q2, ROUND_HALF_UP)),
                 "available_hours": None if avail is None else str(avail.quantize(Q2, ROUND_HALF_UP)),
                 "remaining_hours": None
                 if avail is None

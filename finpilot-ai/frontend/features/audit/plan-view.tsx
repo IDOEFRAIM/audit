@@ -91,6 +91,7 @@ function Header({ base, m, open, who, blocking }: { base: string; m: Row; open: 
         <Badge tone={tone}>{label}</Badge>
         <Badge tone="neutral">version validée : {Number(m.version) > 0 ? `v${s(m.version)}` : "aucune"}</Badge>
         <a className="text-sm underline" href={`${API_BASE}${base}/plan/report.pdf`} target="_blank" rel="noreferrer">Dossier PDF</a>
+        <a className="text-sm underline" href={`${API_BASE}${base}/plan/export.xlsx`}>Export Excel</a>
       </div>
       {open && !!who && (
         <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -456,7 +457,60 @@ function Objectives({ base, canWrite, who }: { base: string; canWrite: boolean; 
           </table>
         )}
       </Card>
+      <Traceability base={base} canWrite={canWrite} who={who} />
     </div>
+  );
+}
+
+const COVER_TONE: Record<string, Tone> = { covered: "ok", shared: "ok", not_applicable: "neutral", provisional: "warn", uncovered: "bad", no_program: "warn" };
+
+/** Chaîne de traçabilité Cycle → Objectif → Assertion → Risque → Travaux (responsable, réviseur, échéance) et décisions de couverture. */
+function Traceability({ base, canWrite, who }: { base: string; canWrite: boolean; who: string }) {
+  const [state, setState] = useState("");
+  const [note, setNote] = useState("");
+  const q = useGet(base, "coverage", state ? `?state=${state}` : "");
+  const call = useCall(base);
+  if (q.isLoading) return <Loading />;
+  if (q.error) return <ErrorBox error={q.error} />;
+  const d = q.data!;
+  const states = (d.states ?? {}) as Record<string, string>;
+  const totals = (d.totals ?? {}) as Record<string, number>;
+  const sm = (d.summary ?? {}) as Row;
+  return (
+    <Card className="overflow-x-auto">
+      <CardTitle hint="un objectif n'est jamais abandonné sans travail, justification ou décision provisoire documentée">Traçabilité et couverture</CardTitle>
+      {call.error != null && <ErrorBox error={call.error} />}
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs" data-testid="coverage-totals">
+        {Object.entries(states).map(([k, label]) => (
+          <button key={k} type="button" onClick={() => setState(state === k ? "" : k)} aria-pressed={state === k}>
+            <Badge tone={COVER_TONE[k] ?? "neutral"}>{label} : {totals[k] ?? 0}</Badge>
+          </button>))}
+        <span className="text-slate-500">Risques sans travail : {s(sm.risks_without_task, "0")} · travaux sans responsable : {s(sm.tasks_without_owner, "0")} · revues sans réviseur : {s(sm.review_gaps, "0")}</span>
+      </div>
+      {canWrite && <input className={fieldClass + " mb-2 max-w-md"} placeholder="Justification (10 caractères min.) pour une décision de couverture" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Justification de couverture" />}
+      {asRows(d.cycles).map((c) => (
+        <details key={s(c.cycle_key)} className="mb-1" open={asRows(c.objectives).some((o) => o.state === "uncovered")}>
+          <summary className="cursor-pointer text-sm font-medium">{s(c.label)} <span className="text-xs font-normal text-slate-500">· {asRows(c.objectives).length} objectif(s) · {s(c.risks_count, "0")} risque(s) · {s(c.tasks_count, "0")} travail(aux) {(c.flags as string[]).map((f) => `· ${f}`).join(" ")}</span></summary>
+          <table className="mt-1 w-full text-left text-xs" aria-label={`Traçabilité ${s(c.label)}`}>
+            <thead><tr className="text-slate-500"><th className="pr-3">Objectif</th><th className="pr-3">Assertions</th><th className="pr-3">Risques</th><th className="pr-3">Travaux (responsable / réviseur / échéance)</th><th className="pr-3">Couverture</th><th /></tr></thead>
+            <tbody>{asRows(c.objectives).map((o) => (
+              <tr key={s(o.id)} className="border-t border-slate-100 align-top">
+                <td className="pr-3">{s(o.title)}</td>
+                <td className="pr-3">{((o.assertion_labels as string[]) ?? []).join(", ")}</td>
+                <td className="pr-3">{asRows(o.risks).map((r) => s(r.title)).join(" ; ") || "—"}</td>
+                <td className="pr-3">{asRows(o.tasks).map((t) => <div key={s(t.id)}>{s(t.title)} — {s(t.owner, "sans responsable")} / {s(t.reviewer, "sans réviseur")} / {s(t.end_date, "sans date")}</div>)}</td>
+                <td className="pr-3"><Badge tone={COVER_TONE[s(o.state)] ?? "neutral"}>{states[s(o.state)] ?? s(o.state)}</Badge>{!!o.coverage_note && <div className="text-slate-500">{s(o.coverage_note)}</div>}</td>
+                <td className="whitespace-nowrap">{canWrite && (
+                  <>
+                    <Button size="sm" variant="outline" disabled={call.isPending || note.trim().length < 10} onClick={() => call.mutate({ path: `objectives/${s(o.id)}/coverage`, json: { author: who, status: "not_applicable", note } })}>Non applicable</Button>
+                    <Button size="sm" variant="outline" disabled={call.isPending || note.trim().length < 10} onClick={() => call.mutate({ path: `objectives/${s(o.id)}/coverage`, json: { author: who, status: "provisional", note } })}>Provisoire</Button>
+                    {o.coverage_status !== "auto" && <Button size="sm" variant="outline" disabled={call.isPending} onClick={() => call.mutate({ path: `objectives/${s(o.id)}/coverage`, json: { author: who, status: "auto", note: "" } })}>Automatique</Button>}
+                  </>)}</td>
+              </tr>))}
+            </tbody>
+          </table>
+        </details>))}
+    </Card>
   );
 }
 

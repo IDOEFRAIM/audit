@@ -96,6 +96,10 @@ class PlanObjective(Base):
     created_by: Mapped[str] = mapped_column(String(100), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+    # Couverture : « auto » (couvert par les travaux liés), « not_applicable » ou « provisional », ces deux
+    # décisions exigeant une justification (coverage_note) : aucun objectif retenu n'est laissé sans couverture.
+    coverage_status: Mapped[str] = mapped_column(String(15), default="auto")
+    coverage_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class PlanRisk(Base):

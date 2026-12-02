@@ -7,7 +7,7 @@ distinguées des préférences (compétences, expérience, charge). Le moteur n'
 non renseigné est signalé. Le chef de mission décide.
 """
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -289,6 +289,18 @@ def check_assignment(
     win = _task_window(t)
     cal = tk.calendar(session, e)
     person = tk.person_of(a)
+    if role == "reviewer" and t.end_date:
+        # la revue a lieu APRÈS la tâche : le réviseur doit être disponible au moins un jour travaillé dans les
+        # trois jours qui suivent la fin (et non pendant l'exécution)
+        if not sch.working_days(t.end_date, t.end_date + timedelta(days=3), cal, person):
+            out_.append(
+                {
+                    "severity": "blocking",
+                    "code": "unavailable",
+                    "message": f"{a.name} est indisponible à la fin de la tâche (revue).",
+                }
+            )
+        win = None
     if win:
         blocked = [
             d
@@ -425,6 +437,8 @@ def workload(session: Session, e: AuditEngagement) -> dict[str, Any]:
                 "review_tasks": [t.id for t in rows if t.reviewer_id == a.id],
                 "supervision_needed": [t.id for t in mine if t.review_required and not t.reviewer_id],
                 "planned_hours": row["planned_hours"],
+                "exec_hours": row.get("exec_hours", row["planned_hours"]),
+                "review_hours": row.get("review_hours", "0.00"),
                 "available_hours": row["available_hours"],
                 "remaining_hours": row["remaining_hours"],
                 "overloaded": row["overloaded"],
@@ -528,4 +542,111 @@ def propose_allocation(session: Session, e: AuditEngagement) -> dict[str, Any]:
         "unresolved": unresolved,
         "note": "Proposition à valider par le chef de mission ; les compétences non renseignées ne sont pas "
         "présumées. " + INDEPENDENCE_NOTE,
+    }
+
+
+# ---------- affectation groupée des réviseurs ----------
+
+
+def _role_rank(role: str) -> int:
+    return lib.ROLE_RANK.get(role, 0)
+
+
+def propose_reviewers(session: Session, e: AuditEngagement) -> dict[str, Any]:
+    """Réviseurs PROPOSÉS pour les tâches à revue requise sans réviseur. Règles : (obligatoires) membre de la mission,
+    rôle de supervision, différent du responsable et des contributeurs, sans conflit d'intérêts bloquant, disponible à la
+    fin de la tâche, sans créer de surcharge (heures de revue incluses) ; (préférences) rôle de rang au moins égal à
+    celui du responsable, puis le moins chargé, puis le rang le plus bas suffisant (on ménage l'associé)."""
+    rows = tk.tasks(session, e, False)
+    h = cm.header(session, e)
+    cal = tk.calendar(session, e)
+    people = tk.team_people(session, e)
+    ratio = tk.review_ratio(h)
+    mems = {m.auditor_id: m for m in members(session, e)}
+    auds = {i: session.get(PlanAuditor, i) for i in mems}
+    owners: dict[str, str | None] = {t.id: t.owner_id for t in rows}
+    revs: dict[str, str | None] = {t.id: t.reviewer_id for t in rows}
+    todo = [t for t in rows if t.review_required and not t.reviewer_id]
+    todo.sort(
+        key=lambda t: ({"high": 0, "medium": 1, "low": 2}.get(t.priority, 1), t.end_date or date.max, t.title)
+    )
+    base = sch.check_schedule(
+        tk.items_of(rows, owners, revs), cal, people, h.deadline, e.date_from, review_ratio=ratio
+    )
+    load = {p["person_id"]: Decimal(p["review_hours"]) for p in base["persons"]}  # type: ignore[attr-defined]
+    proposals: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    for t in todo:
+        owner_role = mems[t.owner_id].role if t.owner_id in mems else None
+        need = _role_rank(owner_role) if owner_role else 0
+        cands: list[tuple[tuple[int, Decimal, int], str, list[str]]] = []
+        why_not: list[str] = []
+        for aid, a in auds.items():
+            if a is None:
+                continue
+            m = mems[aid]
+            if aid == t.owner_id or aid in (t.contributor_ids or []):
+                continue
+            if m.role not in lib.SUPERVISORY_ROLES:
+                why_not.append(f"{a.name} : rôle sans supervision ({lib.ROLES.get(m.role)}).")
+                continue
+            if _blocking_conflict(a, e):
+                why_not.append(f"{a.name} : conflit d'intérêts bloquant.")
+                continue
+            if t.end_date:
+                person = people[aid]
+                window = sch.working_days(t.end_date, t.end_date + timedelta(days=3), cal, person)
+                if not window:
+                    why_not.append(f"{a.name} : indisponible à la fin de la tâche.")
+                    continue
+            sim = dict(revs)
+            sim[t.id] = aid
+            res = sch.check_schedule(
+                tk.items_of(rows, owners, sim), cal, people, h.deadline, e.date_from, review_ratio=ratio
+            )
+            if any(x["code"] == "overload" and x["ref"] == aid for x in res["issues"]):  # type: ignore[attr-defined]
+                why_not.append(f"{a.name} : serait en surcharge.")
+                continue
+            lower = _role_rank(m.role) < need
+            cands.append(
+                (
+                    (int(lower), load.get(aid, Decimal(0)), _role_rank(m.role)),
+                    aid,
+                    [
+                        f"rôle : {lib.ROLES.get(m.role)}",
+                        *(
+                            ["rang inférieur au responsable : à confirmer (aucun rang supérieur disponible)"]
+                            if lower
+                            else []
+                        ),
+                        f"heures de revue déjà prévues : {load.get(aid, Decimal(0)).quantize(Decimal('0.01'))} h",
+                    ],
+                )
+            )
+        if not cands:
+            unresolved.append(
+                {"task_id": t.id, "title": t.title, "reasons": why_not or ["Aucun membre dans l'équipe."]}
+            )
+            continue
+        names = {i: a.name for i, a in auds.items() if a is not None}
+        cands.sort(key=lambda c: c[0])
+        best = cands[0]
+        revs[t.id] = best[1]
+        load[best[1]] = load.get(best[1], Decimal(0)) + (t.hours or Decimal(0)) * ratio
+        proposals.append(
+            {
+                "task_id": t.id,
+                "title": t.title,
+                "reviewer_id": best[1],
+                "reviewer_name": names.get(best[1], ""),
+                "why": best[2],
+                "review_hours": str(((t.hours or Decimal(0)) * ratio).quantize(Decimal("0.01"))),
+            }
+        )
+    return {
+        "proposals": proposals,
+        "unresolved": unresolved,
+        "review_ratio": str(ratio),
+        "note": "Revue indépendante : le réviseur n'est ni le responsable ni un contributeur ; heures de revue = "
+        f"{ratio * 100:.0f} % des heures de la tâche (hypothèse réglable). Proposition à valider.",
     }

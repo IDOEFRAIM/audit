@@ -309,21 +309,16 @@ def step5_assign(
                 {"author": CHEF, "cycle_keys": [c for c in cycles if c != "inventory"]},
             )
     alloc = a.get(f"{b}/allocation")
-    for p in alloc["proposals"]:
-        a.post(f"{b}/tasks/{p['task_id']}/assign", {"author": CHEF, "owner_id": p["owner_id"]})
-    tasks = a.get(f"{b}/tasks")["tasks"]
-    chef, senior = ids["Amadou"], ids["Fatou"]
-    for t in tasks:
-        if t["review_required"] and not t["reviewer_id"] and t["owner_id"]:
-            rev = senior if t["owner_id"] != senior else chef
-            a.post(f"{b}/tasks/{t['id']}/assign", {"author": CHEF, "reviewer_id": rev})
+    if alloc["proposals"]:  # une seule action pour toutes les attributions proposées
+        a.post(f"{b}/allocation/apply", {"author": CHEF, "items": [
+            {"task_id": p["task_id"], "owner_id": p["owner_id"]} for p in alloc["proposals"]]})
     prop = a.post(f"{b}/schedule/propose?start={start}")
-    applied = (
-        a.post(f"{b}/schedule/apply", {"author": CHEF, "proposals": prop["proposals"]})
-        if prop["proposals"]
-        else None
-    )
-    return {"allocation": alloc, "schedule": prop, "applied": applied, "check": a.get(f"{b}/schedule/check")}
+    applied = a.post(f"{b}/schedule/apply", {"author": CHEF, "proposals": prop["proposals"]}) if prop["proposals"] else None
+    revs = a.get(f"{b}/reviewers")  # réviseurs proposés une fois les dates connues
+    if revs["proposals"]:
+        a.post(f"{b}/reviewers/apply", {"author": CHEF, "items": [
+            {"task_id": p["task_id"], "reviewer_id": p["reviewer_id"]} for p in revs["proposals"]]})
+    return {"allocation": alloc, "reviewers": revs, "schedule": prop, "applied": applied, "check": a.get(f"{b}/schedule/check")}
 
 
 A_INCLUDED = [

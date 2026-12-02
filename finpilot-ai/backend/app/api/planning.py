@@ -23,6 +23,7 @@ from app.persistence.db import get_session
 from app.persistence.models import AuditEngagement
 from app.planning import agent as ag
 from app.planning import common as cm
+from app.planning import coverage as cv
 from app.planning import impact as imp
 from app.planning import library as lib
 from app.planning import lifecycle as lc
@@ -33,6 +34,7 @@ from app.planning import scope as sc
 from app.planning import tasks as tk
 from app.planning import team as tm
 from app.planning import validation as val
+from app.planning import xlsx_export as xl
 
 router = APIRouter(tags=["planning"])
 Db = Annotated[Session, Depends(get_session)]
@@ -313,6 +315,26 @@ class DecisionIn(_B):
     author: Author
     status: str
     comment: str | None = Field(default=None, max_length=2000)
+
+
+class CoverageIn(_B):
+    author: Author
+    status: Literal["auto", "not_applicable", "provisional"]
+    note: str | None = Field(default=None, max_length=2000)
+
+
+@router.get(f"{Base}/coverage")
+def coverage_matrix(
+    org_id: str, aid: str, db: Db, cycle: str | None = None, state: str | None = None
+) -> dict[str, Any]:
+    """Matrice cycle → objectif → assertion → risque → travaux → responsable / réviseur / échéance."""
+    return cv.matrix(db, _mission(db, org_id, aid), cycle=cycle, state=state)
+
+
+@router.post(f"{Base}/objectives/{{oid}}/coverage")
+def objective_coverage(org_id: str, aid: str, oid: str, body: CoverageIn, db: Db) -> dict[str, Any]:
+    e = _mission(db, org_id, aid, True)
+    return ob.out(cv.set_coverage(db, e, oid, body.status, body.note, body.author))
 
 
 @router.get(f"{Base}/objectives")
@@ -802,6 +824,31 @@ def apply_allocation(org_id: str, aid: str, body: AllocApplyIn, db: Db) -> dict[
     return {"done": done, "refused": refused}
 
 
+class ReviewersApplyIn(_B):
+    author: Author
+    items: list[dict[str, str]] = Field(min_length=1, max_length=300)  # {task_id, reviewer_id}
+
+
+@router.get(f"{Base}/reviewers")
+def reviewers_proposal(org_id: str, aid: str, db: Db) -> dict[str, Any]:
+    return tm.propose_reviewers(db, _mission(db, org_id, aid))
+
+
+@router.post(f"{Base}/reviewers/apply")
+def apply_reviewers(org_id: str, aid: str, body: ReviewersApplyIn, db: Db) -> dict[str, Any]:
+    e = _mission(db, org_id, aid, True)
+    done: list[str] = []
+    refused: list[dict[str, str]] = []
+    for it in body.items:
+        try:
+            tm.assign(db, e, it["task_id"], body.author, reviewer_id=it["reviewer_id"])
+            done.append(it["task_id"])
+        except AppError as exc:
+            db.rollback()
+            refused.append({"task_id": it["task_id"], "reason": exc.message})
+    return {"done": done, "refused": refused}
+
+
 @router.get(f"{Base}/allocation")
 def allocation(org_id: str, aid: str, db: Db) -> dict[str, Any]:
     return tm.propose_allocation(db, _mission(db, org_id, aid))
@@ -952,6 +999,22 @@ def planning_pdf(org_id: str, aid: str, db: Db) -> Response:
         media_type="application/pdf",
         headers={
             "Content-Disposition": 'inline; filename="planification.pdf"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get(f"{Base}/export.xlsx")
+def planning_xlsx(org_id: str, aid: str, db: Db) -> Response:
+    """Export Excel : nombres numériques, textes neutralisés contre l'injection de formules, versions identifiées."""
+    e = _mission(db, org_id, aid)
+    data = xl.build(db, org_id, e)
+    db.commit()
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": 'attachment; filename="planification.xlsx"',
             "X-Content-Type-Options": "nosniff",
         },
     )

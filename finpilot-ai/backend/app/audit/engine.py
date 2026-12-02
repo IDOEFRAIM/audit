@@ -192,7 +192,7 @@ def _unbalanced(lines: list[AuditLine]) -> list[dict[str, Any]]:
     return out
 
 
-_SEQ = re.compile(r"^(\D*)(\d+)$")
+_SEQ = re.compile(r"^(.*?)(\d+)$")  # préfixe quelconque (ex. « VT-2024-0050 ») puis numéro de fin
 
 
 def _gaps(lines: list[AuditLine]) -> tuple[list[dict[str, Any]], str | None, dict[str, Any]]:

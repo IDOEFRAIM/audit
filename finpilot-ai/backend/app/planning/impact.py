@@ -31,7 +31,7 @@ def cycle_inclusion_impact(session: Session, e: AuditEngagement, key: str) -> di
     assertions = sorted({a for t in missing_obj for a in t[2]})
     stored = rk.stored_preliminary(session, e)
     signals = [s for s in (stored["signals"] if stored else []) if s["cycle_key"] == key]
-    task_tpl = [t for t in lib.CYCLE_TASKS.get(key, []) if t[6] in assertions or not missing_obj]
+    task_tpl = [t for t in lib.CYCLE_TASKS.get(key, []) if set(t[6]) & set(assertions) or not missing_obj]
     hours = sum((Decimal(t[4]) for t in task_tpl), ZERO)
     skills = sorted({s for t in task_tpl for s in t[5]})
     free: str | None = None

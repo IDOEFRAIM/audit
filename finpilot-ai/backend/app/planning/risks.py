@@ -12,10 +12,11 @@ Principes (non négociables) :
 """
 
 import hashlib
+import json
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.audit import engine as eng
@@ -25,6 +26,7 @@ from app.audit import work
 from app.core.errors import ConflictError, NotFoundError, ValidationFailure
 from app.persistence.models import AccountingAnomaly, AuditControl, AuditEngagement
 from app.persistence.planning_models import PlanObjective, PlanRisk
+from app.planning import cache
 from app.planning import common as cm
 from app.planning import library as lib
 from app.planning import scope as sc
@@ -49,11 +51,31 @@ PRELIM_TESTS = [
     "near_threshold",
     "weekend_entries",
     "post_closing_reversals",
+    "sequence_gaps",
 ]  # « above_materiality » est une sélection d'éléments, pas un détecteur d'anomalie : écarté des signaux
 NON_DISCRIMINATING_RATE = Decimal(
     "0.30"
 )  # un test qui retient plus de 30 % de la population ne discrimine pas
 MAX_SIGNALS = 200
+# Niveaux de lecture d'un résultat (du plus neutre au plus engageant). Un résultat n'est JAMAIS un risque validé :
+# il devient au mieux un « risque à évaluer » proposé, que le professionnel accepte, modifie ou rejette.
+SIGNAL_LEVELS = {
+    "descriptive": "Information descriptive",
+    "analytical": "Résultat analytique",
+    "unusual": "Signal inhabituel",
+    "potential_anomaly": "Anomalie potentielle",
+}
+_LEVEL_OF_KIND = {
+    "account_variation": "analytical",
+    "concentration": "analytical",
+    "unusual_balance": "unusual",
+    "opening_gap": "unusual",
+    "journal_test": "potential_anomaly",
+    "balance_journal_gap": "potential_anomaly",
+    "balance_unbalanced": "potential_anomaly",
+    "open_anomalies": "potential_anomaly",
+    "unmapped_accounts": "unusual",
+}
 SIGNAL_NOTE = (
     "Un signal est un point d'attention à investiguer : ce n'est ni une preuve, ni une fraude, "
     "ni le résultat d'un test d'audit concluant."
@@ -66,6 +88,40 @@ def _sid(*parts: str) -> str:
 
 def _pct(delta: Decimal, base: Decimal) -> Decimal | None:
     return None if base == 0 else (delta / abs(base) * 100).quantize(Q2, ROUND_HALF_UP)
+
+
+def _exception_amount(r: Any) -> str | None:
+    """Montant cumulé des lignes en exception ; None si la liste est tronquée (montant non fiable)."""
+    if r.truncated:
+        return None
+    try:
+        return str(
+            sum(
+                (Decimal(str(x.get("debit", 0))) + Decimal(str(x.get("credit", 0))) for x in r.exceptions),
+                Decimal(0),
+            )
+        )
+    except (ArithmeticError, TypeError):
+        return None
+
+
+def risk_triggers(cycle_key: str | None, evidence: list[dict[str, Any]]) -> set[str]:
+    """Déclencheurs d'un risque, pour retrouver les travaux de réponse (voir library.RISK_TASKS)."""
+    out: set[str] = set()
+    for ev in evidence:
+        k = ev.get("kind")
+        if k == "journal_test":
+            out.add(f"journal:{ev['facts'].get('test')}")
+        elif k == "account_variation" and cycle_key:
+            out.add(f"variation:{cycle_key}")
+            out.add("variation:*")
+        elif k == "unusual_balance":
+            out.add("unusual_balance")
+            if cycle_key:
+                out.add(f"unusual_balance:{cycle_key}")
+        elif k in {"opening_gap", "open_anomalies", "balance_journal_gap", "balance_unbalanced"}:
+            out.add(k)
+    return out
 
 
 def _nature(v: Decimal) -> str:
@@ -225,6 +281,41 @@ def stored_preliminary(session: Session, e: AuditEngagement) -> dict[str, Any] |
 def compute_preliminary(
     session: Session, e: AuditEngagement, variation_pct: Decimal | None = None
 ) -> dict[str, Any]:
+    """Analyse préliminaire, avec cache rattaché à la version des données et à TOUS les paramètres qui influencent le
+    résultat (réglages, seuils, périmètre des cycles, statuts d'anomalies) : jamais servie périmée."""
+    h = cm.header(session, e)
+    ids = versions.batch_ids_for(session, e.organization_id, cm.current_version_id(session, e) or "")
+    ano = (
+        sorted(
+            session.execute(
+                select(AccountingAnomaly.status, func.count())
+                .where(
+                    AccountingAnomaly.organization_id == e.organization_id,
+                    AccountingAnomaly.batch_id.in_(ids),
+                )
+                .group_by(AccountingAnomaly.status)
+            ).all()
+        )
+        if ids
+        else []
+    )
+    settings = {k: v for k, v in cm.settings(h).items() if k not in {"prelim", "dismissed_signals"}}
+    key = (
+        "prelim",
+        *cache.data_key(session, e),
+        str(variation_pct),
+        json.dumps(settings, sort_keys=True, default=str),
+        json.dumps(e.planning or {}, sort_keys=True, default=str),
+        str(svc.working_threshold(e)),
+        tuple((c.key, c.status, tuple(c.prefixes)) for c in sc.cycles(session, e)),
+        tuple((a[0], a[1]) for a in ano),
+    )
+    return cache.cached(key, lambda: _compute_preliminary(session, e, variation_pct))  # type: ignore[no-any-return]
+
+
+def _compute_preliminary(
+    session: Session, e: AuditEngagement, variation_pct: Decimal | None = None
+) -> dict[str, Any]:
     h = cm.header(session, e)
     pct_thr = (
         variation_pct
@@ -253,6 +344,8 @@ def compute_preliminary(
                 {
                     "id": _sid(kind, cycle or "", account or ""),
                     "kind": kind,
+                    "level": _LEVEL_OF_KIND.get(kind, "analytical"),
+                    "level_label": SIGNAL_LEVELS[_LEVEL_OF_KIND.get(kind, "analytical")],
                     "cycle_key": cycle,
                     "cycle_label": labels.get(cycle or ""),
                     "title": title,
@@ -364,6 +457,14 @@ def compute_preliminary(
                 {"gaps": chk["recon_gaps"]},
                 [{"type": "lead_schedule", "ref": lead["period_n"]}],
             )
+        if chk.get("opening_gaps"):
+            sig(
+                "opening_gap",
+                None,
+                f"{chk['opening_gaps']} compte(s) dont l'ouverture N diffère de la clôture N-1",
+                {"gaps": chk["opening_gaps"]},
+                [{"type": "lead_schedule", "ref": lead["period_n"]}],
+            )
         if chk.get("journal_available") is False:
             unavailable.append(
                 {
@@ -412,6 +513,13 @@ def compute_preliminary(
                         "label": r.label,
                         "exceptions": r.exceptions_count,
                         "population": r.population,
+                        "exception_rate_pct": str(
+                            (Decimal(r.exceptions_count) * 100 / Decimal(max(r.population, 1))).quantize(Q2)
+                        ),
+                        "population_amount": r.population_amount,
+                        "exception_amount": _exception_amount(r),
+                        "limits": "Un test de dépistage retient des éléments à examiner : une exception n'est pas "
+                        "une irrégularité, et l'absence d'exception ne prouve rien.",
                         "threshold": str(threshold),
                     },
                     [{"type": "journal_test", "ref": code}],
@@ -689,6 +797,20 @@ def propose_risks(session: Session, e: AuditEngagement, prelim: dict[str, Any]) 
                 [s],
                 "rapprochement balance / journal et identification de la source des écarts",
                 ["Périmètre exact du journal fourni"],
+            )
+        elif k == "opening_gap":
+            add(
+                s["id"],
+                None,
+                "Écarts d'ouverture entre N-1 et N",
+                ["accuracy", "presentation"],
+                "other",
+                [],
+                f"{f['gaps']} compte(s) dont le solde d'ouverture N diffère du solde de clôture N-1 "
+                "(à rapprocher notamment de l'affectation du résultat).",
+                [s],
+                "rapprochement des soldes d'ouverture avec la balance N-1 définitive",
+                ["Décision d'affectation du résultat", "Balance N-1 définitive"],
             )
         elif k == "balance_unbalanced":
             add(

@@ -33,6 +33,8 @@ def out(o: PlanObjective) -> dict[str, Any]:
         "cycle_key": o.cycle_key,
         "title": o.title,
         "description": o.description,
+        "coverage_status": o.coverage_status,
+        "coverage_note": o.coverage_note,
         "assertions": o.assertions,
         "assertion_labels": [lib.ASSERTIONS.get(a, a) for a in o.assertions],
         "justification": o.justification,
@@ -324,13 +326,22 @@ def coverage(session: Session, e: AuditEngagement) -> dict[str, Any]:
                     o.id,
                 )
         if tasks and not any(o.id in (t.objective_ids or []) for t in tasks):
-            add(
-                "objective_without_task",
-                "warning",
-                f"Objectif sans travail prévisionnel : {o.title}.",
-                "objective",
-                o.id,
-            )
+            if o.coverage_status in {"not_applicable", "provisional"}:
+                add(
+                    "objective_coverage_documented",
+                    "info",
+                    f"Couverture par décision documentée ({o.coverage_status}) : {o.title}.",
+                    "objective",
+                    o.id,
+                )
+            else:  # un objectif VALIDÉ sans couverture ni décision est une incohérence bloquante
+                add(
+                    "objective_without_task",
+                    "error" if o.status == "validated" else "warning",
+                    f"Objectif sans travail prévisionnel ni décision de couverture : {o.title}.",
+                    "objective",
+                    o.id,
+                )
     obj_ids = {o.id for o in objs}
     for r in risks:
         if r.cycle_key is not None and not [i for i in (r.objective_ids or []) if i in obj_ids]:

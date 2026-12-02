@@ -49,6 +49,9 @@ _AGGREGATE = {
 }
 
 
+_RANK = {"error": 0, "warning": 1, "info": 2}
+
+
 def _aggregate(issues: list[dict[str, Any]]) -> list[dict[str, Any]]:
     groups: dict[str, list[dict[str, Any]]] = {}
     out: list[dict[str, Any]] = []
@@ -61,7 +64,7 @@ def _aggregate(issues: list[dict[str, Any]]) -> list[dict[str, Any]]:
         out.append(
             {
                 "code": code,
-                "severity": items[0]["severity"],
+                "severity": min((x["severity"] for x in items), key=lambda v: _RANK[v]),  # la plus grave
                 "count": len(items),
                 "message": f"{len(items)} {_AGGREGATE[code]}.",
                 "entity": items[0]["entity"],
