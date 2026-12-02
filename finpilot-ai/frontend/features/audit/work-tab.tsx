@@ -145,7 +145,16 @@ function Workpaper({ base, w, open, onChanged }: { base: string; w: AuditWorkpap
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {r.status != null && r.status !== "completed" && <Badge tone="warn">{r.status === "insufficient" ? "Données insuffisantes" : "Non applicable"}</Badge>}
         <span>{summary}</span>
-        {w.stale && <Badge tone="warn">Version de données antérieure</Badge>}
+        {w.stale && w.impact?.state === "impacted" && (
+          <Badge tone="bad" title={w.impact.reasons.join(" ; ")}>Données modifiées depuis : à revoir ou à refaire</Badge>
+        )}
+        {w.stale && w.impact?.state === "unaffected" && (
+          <Badge tone="neutral" title={w.impact.reasons.join(" ; ")}>Version antérieure, données utilisées inchangées</Badge>
+        )}
+        {w.stale && w.impact?.state === "superseded" && (
+          <Badge tone="neutral" title={w.impact.reasons.join(" ; ")}>Remplacée par une feuille plus récente</Badge>
+        )}
+        {w.stale && !w.impact && <Badge tone="warn">Version de données antérieure</Badge>}
         <StatusBadge value={w.conclusion} />
       </div>
       {w.code === "benford" && benford.band != null && (

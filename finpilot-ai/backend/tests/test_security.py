@@ -25,9 +25,14 @@ def test_cors_rejects_unknown_origin(client: TestClient) -> None:
     assert "access-control-allow-origin" not in r.headers
 
 
-def test_upload_filename_traversal_is_neutralised(client: TestClient, imp: Importer, settings: Settings) -> None:
-    staged = imp.stage("journal", "../../../evil.csv",
-                       b"entry_id,entry_date,account_code,debit,credit,currency\nA,2024-01-01,521,1,0,XOF\n")
+def test_upload_filename_traversal_is_neutralised(
+    client: TestClient, imp: Importer, settings: Settings
+) -> None:
+    staged = imp.stage(
+        "journal",
+        "../../../evil.csv",
+        b"entry_id,entry_date,account_code,debit,credit,currency\nA,2024-01-01,521,1,0,XOF\n",
+    )
     assert staged["batch_id"]
     root = settings.upload_dir.resolve()
     files = [p for p in settings.data_dir.rglob("*") if p.is_file() and p.suffix != ".db"]

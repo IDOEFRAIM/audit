@@ -36,10 +36,10 @@ describe("navigation en paniers", () => {
       "Mission & Cadrage", "Planification & Risques", "Contrôle des Cycles", "Synthèse & Supervision", "Rapports & Clôture",
     ]);
     expect(PANIERS[1].items.map((i) => i.label)).toEqual([
-      "Prise de connaissance", "Vue d'ensemble & Diagnostic", "Planification & Seuils", "Contrôle interne", "Investigations",
+      "Dossier de planification", "Prise de connaissance", "Vue d'ensemble & Diagnostic", "Planification & Seuils", "Contrôle interne", "Investigations",
     ]);
-    expect(PANIERS[0].items.map((i) => i.label)).toEqual(["Accueil de la mission", "Dossiers & Paramètres", "Imports", "Documents"]);
-    expect(PANIERS[2].items).toHaveLength(1); // programme, travaux et feuilles maîtresses : un seul écran
+    expect(PANIERS[0].items.map((i) => i.label)).toEqual(["Accueil de la mission", "Dossiers & Paramètres", "Imports", "Versions de balance", "Documents"]);
+    expect(PANIERS[2].items.map((i) => i.label)).toEqual(["Contrôle des cycles", "Rapprochement bancaire", "Pièces & circularisation"]);
     const hrefs = PANIERS.flatMap((p) => p.items.map((i) => i.href));
     for (const h of ["/audit", "/dossiers", "/imports", "/documents", "/revue-analytique", "/investigations", "/anomalies", "/rapports"]) {
       expect(hrefs).toContain(h);
@@ -61,8 +61,8 @@ describe("navigation en paniers", () => {
     expect(within(pinned).getAllByRole("link")).toHaveLength(3);
     const side = screen.getByRole("navigation", { name: "Paniers de la mission" });
     expect(within(side).getAllByRole("link", { name: /Mission & Cadrage|Planification & Risques|Contrôle des Cycles|Synthèse & Supervision|Rapports & Clôture/ })).toHaveLength(5);
-    expect(within(side).getByRole("link", { name: /Contrôle des Cycles/ })).toHaveAttribute("aria-current", "page"); // s'ouvre directement
-    expect(within(side).queryByRole("link", { name: "Contrôle des cycles" })).not.toBeInTheDocument(); // pas de sous-menu redondant
+    expect(within(side).getByRole("link", { name: "Contrôle des cycles" })).toHaveAttribute("aria-current", "page"); // panier 3 déplié
+    expect(within(side).getByRole("link", { name: "Rapprochement bancaire" })).toBeInTheDocument();
     expect(within(side).queryByRole("link", { name: "Documents" })).not.toBeInTheDocument(); // panier 1 replié
     expect(screen.queryByRole("navigation", { name: "Changer de panier" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("navigation")).toHaveLength(2);

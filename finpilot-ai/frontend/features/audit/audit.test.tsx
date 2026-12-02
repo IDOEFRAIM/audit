@@ -53,6 +53,54 @@ const LEDGER = {
   status: "completed", account: "601000", count: 1, truncated: false, total_debit: "1000000.0000", total_credit: "0.0000", balance: "1000000.0000", limits: "Mouvements du journal, hors ouverture.",
   lines: [{ source_row: 2, entry_id: "P001", entry_date: "2024-01-10", journal_code: "AC", description: "Achat", debit: "1000000.0000", credit: "0.0000", balance: "1000000.0000" }],
 };
+const CATS = [
+  { key: "outstanding_payment", side: "book", label: "Paiement non encore débité (chèque en circulation)", note_required: false },
+  { key: "bank_fees", side: "bank", label: "Frais bancaires non comptabilisés", note_required: false },
+  { key: "unrecorded_payment", side: "bank", label: "Paiement non comptabilisé", note_required: true },
+];
+const STMT = { id: "s1", account: "521000", bank_label: "Banque fictive", period_from: "2024-01-01", period_to: "2024-01-31", opening_balance: "5000000.0000",
+  closing_balance: "4232500.0000", source_name: "releve.csv", created_by: "A", created_at: "2026-02-01T10:00:00Z", line_count: 5, movement: "-767500.0000",
+  integrity: { ok: true, computed_closing: "4232500.0000", declared_closing: "4232500.0000", difference: "0.0000", note: "ok" } };
+const BANK_LIST = { statements: [STMT], categories: CATS, limits: "Ceci n'est pas une confirmation bancaire." };
+const REC = {
+  status: "completed", statement: STMT, categories: CATS, limits: "Ceci n'est pas une confirmation bancaire.", tolerance_days: 5, matched: [], explained_bank: [], explained_book: [],
+  proposals: [{ bank_line: { id: "b1", line_no: 2, date: "2024-01-11", label: "VIR ACHAT", amount: "-1000000.0000" },
+    entry: { source_row: 3, entry_id: "P001", date: "2024-01-10", journal_code: "BQ", description: "Achat", amount: "-1000000.0000" }, gap_days: 1, ambiguous: true }],
+  unexplained_bank: [{ id: "b2", line_no: 6, date: "2024-01-25", label: "FRAIS TENUE DE COMPTE", amount: "-3500.0000", hint: "bank_fees" }],
+  unexplained_book: [{ source_row: 9, entry_id: "P005", date: "2024-01-31", journal_code: null, description: "Loyer", amount: "-1500000.0000" }],
+  summary: { bank_lines: 5, book_entries: 5, matched: 0, explained: 0, to_confirm: 1, unexplained: 2, unexplained_bank_net: "-3500.0000", unexplained_book_net: "-1500000.0000",
+    explained_bank_net: "0", explained_book_net: "0", stale_matches: 0, verdict: "unexplained", verdict_label: "Des éléments restent à confirmer ou à expliquer" },
+};
+const REC_G = {
+  ...REC, proposals: [],
+  group_proposals: [{ shape: "1-n", label_prefix: "salaire", ambiguous: false, bank_total: "-1000000.0000", book_total: "-1000000.0000",
+    bank_lines: [{ id: "g1", line_no: 2, date: "2024-01-27", label: "VIR SALAIRES", amount: "-1000000.0000" }],
+    entries: [{ source_row: 11, entry_id: "S01", date: "2024-01-25", journal_code: "BQ", description: "SALAIRE DUPONT", amount: "-300000.0000" },
+      { source_row: 12, entry_id: "S02", date: "2024-01-25", journal_code: "BQ", description: "SALAIRE DIOP", amount: "-700000.0000" }] }],
+  matched_groups: [], group_search: { window_days: 7, max_size: 8, max_pool: 20, complete: false, timed_out: true },
+  unexplained_bank: [{ id: "b5", line_no: 5, date: "2024-01-20", label: "REMISE", amount: "600000.0000", hint: null }],
+  unexplained_book: [
+    { source_row: 21, entry_id: "R1", date: "2024-01-19", journal_code: null, description: "Remise A", amount: "350000.0000" },
+    { source_row: 22, entry_id: "R2", date: "2024-01-19", journal_code: null, description: "Remise B", amount: "250000.0000" },
+    { source_row: 23, entry_id: "R3", date: "2024-01-19", journal_code: null, description: "Remise C", amount: "100000.0000" }],
+  summary: { ...REC.summary, to_confirm: 0, grouped: 0, to_confirm_groups: 1 },
+};
+const REQS = {
+  statuses: { requested: "Demandée", sent: "Envoyée", reminded: "Relancée", received: "Réponse reçue", explained: "Écart expliqué", no_reply: "Sans réponse", not_applicable: "Sans objet" },
+  items: [
+    { id: "r1", kind: "confirmation", cycle: null, title: "Confirmation de solde — Client Alpha SA", counterparty: "Client Alpha SA", account: "411000", book_balance: "50.0000",
+      due_date: null, overdue: false, note: null, created_by: "A", status: "received", declared_balance: "80.0000", difference: "30.0000", needs_explanation: true, history: [] },
+    { id: "r2", kind: "pbc", cycle: "treasury", title: "Relevés bancaires de clôture", counterparty: null, account: null, book_balance: null,
+      due_date: "2020-01-01", overdue: true, note: null, created_by: "A", status: "requested", declared_balance: null, difference: null, needs_explanation: false, history: [] },
+  ],
+  pbc_summary: { total: 1, received: 0, overdue: 1 }, confirmation_summary: { total: 1, replied: 1, no_reply: 0, to_explain: 1 },
+  coverage: [
+    { prefix: "41", label: "Clients", requests: 1, selected: "50.0000", replied: "50.0000", population: "50.0000", selected_pct: "100.0", replied_pct: "100.0", reason: null },
+    { prefix: "40", label: "Fournisseurs", requests: 0, selected: "0", replied: "0", population: "0", selected_pct: null, replied_pct: null, reason: "Aucun solde sur ces comptes dans la balance retenue." },
+    { prefix: "52", label: "Banques", requests: 1, selected: "10", replied: "0", population: null, selected_pct: null, replied_pct: null, reason: "Aucune balance N retenue (planification)." },
+  ],
+  limits: "Le solde comptable de chaque tiers est saisi.",
+};
 const LEAD_NONE = { status: "unavailable", reason: "Aucune balance N retenue (planification).", available_periods: [] };
 
 const PHASES = [
@@ -236,6 +284,153 @@ describe("AuditView", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument()); // fermé après l'enregistrement
   });
 
+  it("rapprochement bancaire : propositions à confirmer, jamais pointées d'office ; un écart reste non expliqué", async () => {
+    const calls: Call[] = [];
+    mock(calls, { [`GET ${B}/bank-statements`]: BANK_LIST, [`GET ${B}/bank-statements/s1?tolerance_days=5`]: REC, [`POST ${B}/bank-statements/s1/matches`]: REC, [`POST ${B}/bank-statements/s1/explanations`]: REC });
+    show("bank");
+    const sum = await screen.findByTestId("bank-summary");
+    expect(sum).toHaveTextContent("Des éléments restent à confirmer ou à expliquer");
+    expect(sum).toHaveTextContent("1 à confirmer");
+    expect(sum).toHaveTextContent("2 non expliqué(s)");
+    expect(screen.getByTestId("bank-integrity")).toHaveTextContent("cohérent");
+    expect(screen.getByText("plusieurs candidats")).toBeInTheDocument();
+    expect(calls.some((c) => c.key.startsWith("POST"))).toBe(false); // aucun pointage sans confirmation
+    await userEvent.click(screen.getByRole("button", { name: /Confirmer le pointage VIR ACHAT/ }));
+    await waitFor(() => expect(calls.find((c) => c.key === `POST ${B}/bank-statements/s1/matches`)?.body).toEqual({ bank_line_id: "b1", source_row: 3, created_by: "A. Auditeur" }));
+  });
+
+  it("rapprochement bancaire : l'explication exige une nature, et un commentaire pour les cas à justifier", async () => {
+    const calls: Call[] = [];
+    mock(calls, { [`GET ${B}/bank-statements`]: BANK_LIST, [`GET ${B}/bank-statements/s1?tolerance_days=5`]: REC, [`POST ${B}/bank-statements/s1/explanations`]: REC });
+    show("bank");
+    await screen.findByTestId("bank-summary");
+    expect(screen.getByText(/évoque des frais bancaires/)).toBeInTheDocument(); // indice, pas une décision
+    const [feeSel, chequeSel] = screen.getAllByRole("combobox", { name: "Nature de l'écart" });
+    const [feeBtn, chequeBtn] = screen.getAllByRole("button", { name: "Expliquer" });
+    expect(feeSel).toHaveValue("bank_fees"); // présélectionné par l'indice, mais à valider par la personne
+    expect(chequeBtn).toBeDisabled(); // aucune nature choisie
+    await userEvent.selectOptions(chequeSel, "outstanding_payment");
+    expect(chequeBtn).toBeEnabled();
+    await userEvent.selectOptions(feeSel, "unrecorded_payment");
+    expect(feeBtn).toBeDisabled(); // commentaire obligatoire pour cette nature
+    await userEvent.click(chequeBtn);
+    await waitFor(() => expect(calls.find((c) => c.key === `POST ${B}/bank-statements/s1/explanations`)?.body).toEqual({ source_row: 9, category: "outstanding_payment", note: "", created_by: "A. Auditeur" }));
+  });
+
+  it("rapprochement bancaire : lot proposé jamais pointé d'office ; recherche interrompue signalée", async () => {
+    const calls: Call[] = [];
+    mock(calls, { [`GET ${B}/bank-statements`]: BANK_LIST, [`GET ${B}/bank-statements/s1?tolerance_days=5`]: REC_G, [`POST ${B}/bank-statements/s1/groups`]: REC_G });
+    show("bank");
+    const sum = await screen.findByTestId("bank-summary");
+    expect(sum).toHaveTextContent("1 lot(s) à confirmer");
+    expect(screen.getByTestId("group-search-incomplete")).toHaveTextContent("ne prouve rien");
+    expect(screen.getByText(/1 ligne ↔ plusieurs écritures/)).toBeInTheDocument();
+    expect(calls.some((c) => c.key.startsWith("POST"))).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: /Confirmer le lot VIR SALAIRES/ }));
+    await waitFor(() => expect(calls.find((c) => c.key === `POST ${B}/bank-statements/s1/groups`)?.body).toEqual({ bank_line_ids: ["g1"], source_rows: [11, 12], created_by: "A. Auditeur" }));
+  });
+
+  it("rapprochement bancaire : sélection manuelle d'un lot, confirmation seulement si la somme est exacte", async () => {
+    const calls: Call[] = [];
+    mock(calls, { [`GET ${B}/bank-statements`]: BANK_LIST, [`GET ${B}/bank-statements/s1?tolerance_days=5`]: REC_G, [`POST ${B}/bank-statements/s1/groups`]: REC_G });
+    show("bank");
+    await screen.findByTestId("bank-summary");
+    await userEvent.click(screen.getByRole("checkbox", { name: /REMISE/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Remise A/ }));
+    const sel = screen.getByTestId("group-selection");
+    expect(sel).toHaveTextContent("Choisissez une ligne du relevé et au moins deux écritures");
+    await userEvent.click(screen.getByRole("checkbox", { name: /Remise B/ }));
+    expect(sel).toHaveTextContent(/écart 0(?!\d)/); // 350 000 + 250 000 = 600 000
+    const confirm = within(sel).getByRole("button", { name: "Confirmer le lot" });
+    expect(confirm).toBeEnabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Remise C/ })); // 700 000 ≠ 600 000
+    expect(confirm).toBeDisabled();
+    expect(sel).toHaveTextContent("Les sommes ne sont pas égales");
+    await userEvent.click(screen.getByRole("checkbox", { name: /Remise C/ }));
+    await userEvent.click(confirm);
+    await waitFor(() => expect(calls.find((c) => c.key === `POST ${B}/bank-statements/s1/groups`)?.body).toEqual({ bank_line_ids: ["b5"], source_rows: [21, 22], created_by: "A. Auditeur" }));
+  });
+
+  it("versions de balance : comptes créés, supprimés ou modifiés, impact sur le résultat, feuilles à revoir seulement si impactées", async () => {
+    const calls: Call[] = [];
+    const vers = { current_id: "v2", versions: [
+      { id: "v1", number: 1, fingerprint: "a", created_at: "2026-02-01T10:00:00Z", action: "initial", imports: [] },
+      { id: "v2", number: 2, fingerprint: "b", created_at: "2026-02-02T10:00:00Z", action: "replace", imports: [] }] };
+    const cmp = {
+      status: "completed", period: "2024-12", available_periods: ["2023-12", "2024-12"], working_threshold: "100.0000", limits: "Comparaison des soldes de clôture.",
+      from_version: { id: "v1", number: 1 }, to_version: { id: "v2", number: 2 }, imports: { added_imports: [{ original_name: "n_v2.csv" }], removed_imports: [{ original_name: "n.csv" }] },
+      summary: { created: 1, removed: 1, changed: 2, unchanged: 2, modified_total: 4, over_threshold: 1, net_delta: "0.0000", absolute_delta: "260.0000",
+        result_impact: { value: "-100.0000", old_result: "350.0000", new_result: "250.0000", reason: null } },
+      accounts: [
+        { account: "622000", label: "Services", status: "created", old_closing: null, new_closing: "130.0000", delta: "130.0000", over_threshold: true, other_fields_changed: false },
+        { account: "411000", label: "Clients", status: "removed", old_closing: "50.0000", new_closing: null, delta: "-50.0000", over_threshold: false, other_fields_changed: false }],
+      accounts_truncated: false,
+    };
+    const wps = [
+      { ...WP, id: "wa", title: "Feuilles maîtresses", stale: true, impact: { state: "impacted", reasons: ["balance 2024-12 modifiée (comptes 411000)"], superseded_by: null } },
+      { ...WP, id: "wb", title: "Doublons", stale: true, impact: { state: "unaffected", reasons: ["les données utilisées par cette feuille sont identiques dans la version courante"], superseded_by: null } },
+      { ...WP, id: "wc", title: "Benford", stale: true, impact: { state: "superseded", reasons: ["remplacée"], superseded_by: "wd" } },
+      { ...WP, id: "wd", title: "Benford (nouvelle)", impact: { state: "current", reasons: [], superseded_by: null } }];
+    mock(calls, {
+      [`GET ${B}/versions`]: vers, [`GET ${B}/versions/compare`]: cmp, [`GET ${B}/versions/compare?period=2023-12`]: { ...cmp, period: "2023-12" },
+      [`GET ${B}/workpapers`]: wps,
+    });
+    show("versions");
+    const sum = await screen.findByTestId("versions-summary");
+    expect(sum).toHaveTextContent("1 créé(s)");
+    expect(sum).toHaveTextContent("1 supprimé(s)");
+    expect(sum).toHaveTextContent("2 modifié(s)");
+    expect(sum).toHaveTextContent("1 ≥ seuil de travail");
+    expect(screen.getByTestId("versions-result")).toHaveTextContent("Impact indicatif sur le résultat");
+    expect(screen.getByText("622000")).toBeInTheDocument();
+    expect(screen.getByText("411000")).toBeInTheDocument();
+    const sheets = await screen.findByTestId("versions-sheets");
+    expect(within(sheets).getByText("À revoir ou à refaire")).toBeInTheDocument();
+    expect(within(sheets).getByText("Non impactée")).toBeInTheDocument();
+    expect(within(sheets).getByText("Remplacée")).toBeInTheDocument();
+    expect(within(sheets).queryByText("Benford (nouvelle)")).not.toBeInTheDocument(); // feuille courante : rien à signaler
+    await userEvent.selectOptions(screen.getByLabelText("Période de balance"), "2023-12");
+    await waitFor(() => expect(calls.some((c) => c.key === `GET ${B}/versions/compare?period=2023-12`)).toBe(true));
+    expect(calls.some((c) => c.key.startsWith("POST"))).toBe(false); // lecture seule
+  });
+
+  it("versions de balance : une seule version, le dit sans inventer de comparaison", async () => {
+    mock([], {
+      [`GET ${B}/versions`]: { current_id: "v1", versions: [{ id: "v1", number: 1, fingerprint: "a", created_at: "2026-02-01T10:00:00Z", action: "initial", imports: [] }] },
+      [`GET ${B}/versions/compare`]: { status: "unavailable", reason: "Une seule version de données : rien à comparer.", limits: "l" },
+    });
+    show("versions");
+    expect(await screen.findByText(/Une seule version de données/)).toBeInTheDocument();
+  });
+
+  it("pièces & circularisation : écart à expliquer visible, couverture non calculable dite telle, aucun faux zéro", async () => {
+    const calls: Call[] = [];
+    mock(calls, { [`GET ${B}/requests`]: REQS, [`POST ${B}/requests/r1/status`]: REQS });
+    show("requests");
+    const sum = await screen.findByTestId("conf-summary");
+    expect(sum).toHaveTextContent("1 écart(s) à expliquer");
+    const cov = screen.getByRole("table", { name: "Taux de couverture" });
+    expect(within(cov).getAllByText(/\(100.0 %\)/, { selector: "td" })).toHaveLength(2); // circularisé et réponses reçues
+    expect(within(cov).getByText(/Non calculable : Aucune balance N retenue/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Lettres de confirmation \(Word\)/ })).toHaveAttribute("href", expect.stringContaining("/requests/letters.docx"));
+    expect(screen.getByText("en retard")).toBeInTheDocument();
+    // « Réponse reçue » exige le solde confirmé : bouton inactif tant qu'il n'est pas saisi
+    await userEvent.selectOptions(screen.getByLabelText("Statut de Client Alpha SA"), "explained");
+    const ok = within(screen.getByLabelText("Statut de Client Alpha SA").parentElement!).getByRole("button", { name: "OK" });
+    expect(ok).toBeDisabled(); // commentaire obligatoire
+    await userEvent.type(screen.getByLabelText("Commentaire pour Client Alpha SA"), "Décalage de coupure");
+    await userEvent.click(ok);
+    await waitFor(() => expect(calls.find((c) => c.key === `POST ${B}/requests/r1/status`)?.body).toEqual({ status: "explained", note: "Décalage de coupure", created_by: "A. Auditeur" }));
+  });
+
+  it("pièces demandées : marquer une pièce reçue envoie le statut", async () => {
+    const calls: Call[] = [];
+    mock(calls, { [`GET ${B}/requests`]: REQS, [`POST ${B}/requests/r2/status`]: REQS });
+    show("requests");
+    await userEvent.click(await screen.findByRole("button", { name: /Marquer reçue : Relevés bancaires/ }));
+    await waitFor(() => expect(calls.find((c) => c.key === `POST ${B}/requests/r2/status`)?.body).toEqual({ status: "received", created_by: "A. Auditeur" }));
+  });
+
   it("suivi : point en retard signalé, entrée envoyée avec le nom de l'intervenant", async () => {
     const calls: Call[] = [];
     mock(calls);
@@ -246,5 +441,88 @@ describe("AuditView", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ajouter au suivi" }));
     await waitFor(() => expect(calls.some((c) => c.key === `POST ${B}/findings/f1/followup`)).toBe(true));
     expect(calls.find((c) => c.key === `POST ${B}/findings/f1/followup`)!.body).toMatchObject({ status: "implemented", by: "A. Auditeur" });
+  });
+
+  const P = `${B}/plan`;
+  const PLAN = {
+    mission: { id: "a1", title: "Mission test", reference: "REF-1", period: ["2024-01-01", "2024-12-31"], currency: "XOF", responsible: "A. Auditeur",
+      status: "in_preparation", status_label: "En préparation", version: 0, updated_at: "2026-02-01T10:00:00Z", engagement_status: "open" },
+    modules: { scope: { percent: 50, criteria: [{ label: "cycles définis", ok: true }, { label: "au moins un cycle inclus", ok: false }] },
+      objectives: { percent: 0, criteria: [] }, risks: { percent: 25, criteria: [] }, schedule: { percent: 0, criteria: [] }, team: { percent: 0, criteria: [] } },
+    figures: { cycles_included: 1, objectives_defined: 4, objectives_validated: 0, risks_to_examine: 2, significant_risks_validated: 0, tasks_planned: 3,
+      tasks_unassigned: 3, budget_hours: "40.00", calendar_conflicts: 0, missing_information: 2, pending_decisions: 3 },
+    validation: { counts: { error: 1, warning: 2, info: 0 }, can_validate: false, issues: [
+      { code: "materiality_missing", severity: "error", message: "Seuil de signification non documenté." },
+      { code: "review_missing", severity: "warning", message: "Revue requise mais aucun réviseur : Revue des ventes." }] },
+    missing: [], limits: [], completeness_note: "Pourcentage = critères satisfaits.", declarative_note: "Auteurs et validations déclaratifs.",
+  };
+  const PROPOSAL = { id: "pr1", kind: "cycles", title: "Inclure 2 cycle(s) présentant des soldes", rationale: "Cycles comportant des comptes rattachés.",
+    sources: [{ type: "mapping", ref: "balance 2024-12" }], assumptions: ["Un cycle sans compte n'est pas pour autant sans objet."], origin: "deterministic",
+    status: "pending", data_version_id: "abcdef1234567890", plan_version: 0, obsolete: false, payload: { items: [] } };
+
+  it("planification : synthèse, erreurs bloquantes visibles, validation impossible", async () => {
+    const calls: Call[] = [];
+    mock(calls, { [`GET ${P}`]: PLAN, [`GET ${P}/proposals?status=pending`]: { proposals: [] } });
+    show("plan");
+    expect(await screen.findByTestId("plan-figures")).toHaveTextContent("Budget horaire (h)");
+    expect(screen.getByTestId("validation-counts")).toHaveTextContent("1 erreur bloquante");
+    expect(screen.getByText(/Seuil de signification non documenté/)).toBeInTheDocument();
+    expect(screen.getByText("En préparation")).toBeInTheDocument();
+    expect(screen.getByText("version validée : aucune")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Dossier PDF" })).toHaveAttribute("href", expect.stringContaining("/plan/report.pdf"));
+    expect(screen.getByText("Aucune proposition en attente.")).toBeInTheDocument();
+    expect(calls.some((c) => c.key.startsWith("POST"))).toBe(false); // lecture seule
+  });
+
+  it("planification : une proposition de l'assistant est étiquetée non validée et n'est appliquée qu'après décision", async () => {
+    const calls: Call[] = [];
+    mock(calls, { [`GET ${P}`]: PLAN, [`GET ${P}/proposals?status=pending`]: { proposals: [PROPOSAL] },
+      [`POST ${P}/proposals/pr1/decision`]: { proposal: { ...PROPOSAL, status: "accepted" } } });
+    show("plan");
+    const card = await screen.findByTestId("proposal");
+    expect(within(card).getByText("Proposition — non validée")).toBeInTheDocument();
+    expect(within(card).getByText(/balance 2024-12/)).toBeInTheDocument();
+    expect(calls.some((c) => c.key.startsWith("POST"))).toBe(false);
+    const reject = within(card).getByRole("button", { name: "Rejeter" });
+    expect(reject).toBeDisabled(); // motif obligatoire
+    await userEvent.click(within(card).getByRole("button", { name: "Accepter" }));
+    await waitFor(() => expect(calls.find((c) => c.key === `POST ${P}/proposals/pr1/decision`)?.body).toMatchObject({
+      author: "A. Auditeur", action: "accept", acknowledge_obsolete: false }));
+  });
+
+  it("planification : exclusion d'un cycle exige une justification côté interface et la transmet", async () => {
+    const calls: Call[] = [];
+    const SCOPE = { engagement_type_label: "Audit financier (externe)", methodology_supported: true, limits: [], missing: [],
+      entity: { fields: [{ key: "company_name", label: "Raison sociale", level: "required", value: "Atelier", filled: true }], missing_required: [] },
+      cycles: [{ key: "inventory", label: "Stocks", status: "to_review", status_label: "À examiner", justification: null, exclusion_validated_by: null }],
+      mapping: { status: "completed", basis: "balance 2024-12", note: "Rattachement par préfixes.", inconsistencies: [],
+        cycles: [{ key: "inventory", accounts_count: 0, weight_pct: "0.00", financially_important: false }] }, documents: [] };
+    mock(calls, { [`GET ${P}`]: PLAN, [`GET ${P}/proposals?status=pending`]: { proposals: [] }, [`GET ${P}/scope`]: SCOPE,
+      [`PATCH ${P}/cycles/inventory`]: { cycle: SCOPE.cycles[0], impact: null } });
+    show("plan");
+    await userEvent.click(await screen.findByRole("button", { name: "Périmètre" }));
+    const table = await screen.findByRole("table", { name: "Cycles" });
+    await userEvent.type(within(table).getByLabelText("Justification Stocks"), "Activité de services : aucun stock.");
+    await userEvent.click(within(table).getByRole("button", { name: "Exclu" }));
+    await waitFor(() => expect(calls.find((c) => c.key === `PATCH ${P}/cycles/inventory`)?.body).toEqual({
+      author: "A. Auditeur", status: "excluded", justification: "Activité de services : aucun stock." }));
+  });
+
+  it("planification : calendrier avec Gantt, conflits affichés et attribution envoyée", async () => {
+    const calls: Call[] = [];
+    const TASKS = { tasks: [{ id: "t1", title: "Revue des ventes", work_type_label: "Tests sur les ventes", origin: "template", cycle_keys: ["sales"], hours: "40.00",
+      hours_basis: "hypothesis", start_date: "2024-02-05", end_date: "2024-02-09", owner_id: null, reviewer_id: null, status: "planned", depends_on: [], review_required: true }],
+      check: { issues: [{ severity: "warning", code: "no_owner", message: "Tâche sans responsable : Revue des ventes." }], budget_hours: "40.00", feasible: true, note: "Charge répartie." },
+      settings: {} };
+    mock(calls, { [`GET ${P}`]: PLAN, [`GET ${P}/proposals?status=pending`]: { proposals: [] }, [`GET ${P}/tasks`]: TASKS,
+      [`GET ${P}/team`]: { members: [{ id: "m1", auditor_id: "u1", name: "Samuel" }], roles: {}, note: "n" },
+      [`POST ${P}/tasks/t1/assign`]: { task: {}, warnings: [] } });
+    show("plan");
+    await userEvent.click(await screen.findByRole("button", { name: "Calendrier des travaux" }));
+    expect(await screen.findByTestId("gantt")).toBeInTheDocument();
+    expect(screen.getByTestId("schedule-issues")).toHaveTextContent("Tâche sans responsable");
+    expect(screen.getByText("hypothèse")).toBeInTheDocument(); // heures non confirmées signalées
+    await userEvent.selectOptions(screen.getByLabelText("Responsable Revue des ventes"), "u1");
+    await waitFor(() => expect(calls.find((c) => c.key === `POST ${P}/tasks/t1/assign`)?.body).toEqual({ author: "A. Auditeur", owner_id: "u1" }));
   });
 });

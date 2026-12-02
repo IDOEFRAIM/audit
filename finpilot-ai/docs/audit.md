@@ -72,10 +72,10 @@ Page **Audit** : une mission s'ouvre en 10 onglets (les trois nouveaux sont déc
   - le cumul compte les anomalies non corrigées et non tranchées, hors insignifiantes, en net et en brut.
 
 ## Règles de contrôle interne de l'outil
-- **Feuilles de travail** : le résultat est figé et rattaché à la version des données. La feuille est marquée « version antérieure » si les données changent ; rejouer le test crée une nouvelle feuille.
+- **Feuilles de travail** : le résultat est figé et rattaché à la version des données. La feuille est marquée « version antérieure » si les données changent ; rejouer le test crée une nouvelle feuille. Une feuille d'une version antérieure est classée **impactée** (à revoir ou à refaire), **non impactée** (les données qu'elle utilise sont identiques) ou **remplacée** (une feuille identique existe sur la version courante) : voir [versions-balance.md](versions-balance.md).
 - **Visas** : le préparateur vise une procédure terminée avec conclusion, ou non applicable avec justification. Le réviseur doit être une autre personne, et vise après le préparateur. Toute modification d'une procédure efface ses visas.
 - **Clôture** : refusée tant qu'il reste :
-  - une feuille sans conclusion, ou calculée sur des données antérieures ;
+  - une feuille sans conclusion, ou conclue sur des données antérieures **impactées** par les changements (une feuille non impactée ou remplacée ne bloque plus) ;
   - une procédure non terminée ou non visée deux fois ;
   - une anomalie sans décision.
 
@@ -121,7 +121,7 @@ Le PDF porte la mention « PROVISOIRE » tant que la mission est ouverte, et un 
 
 ## Limites
 1. **Normes et validation** : aucun référentiel normatif ; bibliothèque et cycles génériques (préfixes inspirés du SYSCOHADA, simplifiés), à valider et adapter par un professionnel.
-2. **Pièces justificatives** : pas de circularisation, de rapprochement bancaire automatique, ni de pièces jointes aux feuilles de travail.
+2. **Pièces justificatives** : pas de pièces jointes aux feuilles de travail ; circularisation et pièces demandées : [pieces-circularisation.md](pieces-circularisation.md) ; le rapprochement bancaire (relevé CSV/XLSX) est décrit dans [rapprochement-bancaire.md](rapprochement-bancaire.md).
 3. **Échantillonnage** :
    - MUS sans erreur attendue pour le calcul de la taille ;
    - l'échantillon aléatoire simple est évalué sans extrapolation ;

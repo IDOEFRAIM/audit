@@ -4,16 +4,16 @@ Règle d'or : **une seule source de vérité pour la navigation**. L'interface s
 
 | Panier = étape | Écrans (dans l'ordre méthodologique) |
 |---|---|
-| 1. Mission & Cadrage | **Accueil de la mission** · Dossiers & Paramètres · Imports · Documents |
-| 2. Planification & Risques | Prise de connaissance · Vue d'ensemble & Diagnostic · Planification & Seuils · Contrôle interne · Investigations |
-| 3. Contrôle des Cycles | un seul écran, s'ouvre directement (pas de sous-menu) |
+| 1. Mission & Cadrage | **Accueil de la mission** · Dossiers & Paramètres · Imports · Versions de balance · Documents |
+| 2. Planification & Risques | **Dossier de planification** · Prise de connaissance · Vue d'ensemble & Diagnostic · Planification & Seuils · Contrôle interne · Investigations |
+| 3. Contrôle des Cycles | Contrôle des cycles · Rapprochement bancaire · Pièces & circularisation |
 | 4. Synthèse & Supervision | Anomalies · Écarts d'audit · Points d'audit |
 | 5. Rapports & Clôture | Rapports · Synthèse et clôture · Suivi des recommandations |
 
 La définition unique est dans `frontend/lib/nav.ts`.
 
 ## Disposition
-- **Barre latérale** : trois écrans épinglés, ceux qu'on consulte en continu (Vue d'ensemble & Diagnostic, Contrôle des cycles, Anomalies), puis les cinq paniers ; seul le panier actif est déplié, et un panier à écran unique s'ouvre directement. Aucun raccourci ni statut technique en bas. Sur téléphone, elle se replie derrière ☰.
+- **Barre latérale** : trois écrans épinglés, ceux qu'on consulte en continu (Vue d'ensemble & Diagnostic, Contrôle des cycles, Anomalies), puis les cinq paniers ; seul le panier actif est déplié, et un panier à écran unique s'ouvre directement (le panier 3 en a trois). Aucun raccourci ni statut technique en bas. Sur téléphone, elle se replie derrière ☰.
 - **Barre supérieure fixe** (sur tous les écrans) : `● Dossier client ▾ › Mission active ▾ | période | seuil global | avancement n/5`, le champ Intervenant et ✨ Assistant Audit. Le point devant le dossier est vert quand le serveur d'analyse répond, rouge sinon.
 - **Accueil de la mission** (`/audit`, destination de `/` et du logo) : les 5 étapes avec leur état factuel, « par où commencer » (la première étape non faite), les chiffres clés, les points bloquants avant clôture, puis la liste des missions. Les anciens écrans « Dossier » et « Paramètres » sont réunis dans **Dossiers & Paramètres** (`/dossiers`) ; les anciennes adresses y redirigent.
 - **Vue d'ensemble & Diagnostic** (`/revue-analytique`) : vue d'ensemble, analyses financières et diagnostic en sections repliables.
@@ -33,7 +33,7 @@ Chaque colonne défile seule ; tout reste visible côte à côte (écran large ;
 Alt+1 à Alt+5 : premier écran du panier (rappelé au survol du panier) · Alt+A : assistant · Échap : fermer un tiroir.
 
 ## Adresses d'audit
-`/audit` (accueil), `/audit/connaissance`, `/audit/planification`, `/audit/controle-interne`, `/audit/cycles`, `/audit/ecarts`, `/audit/points`, `/audit/synthese`, `/audit/suivi`. La mission active est mémorisée par dossier client (stockage du navigateur) ; sans choix, la mission ouverte la plus récente est retenue.
+`/audit` (accueil), `/audit/connaissance`, `/audit/planification`, `/audit/controle-interne`, `/audit/cycles`, `/audit/rapprochement`, `/audit/demandes`, `/audit/ecarts`, `/audit/points`, `/audit/synthese`, `/audit/suivi`. La mission active est mémorisée par dossier client (stockage du navigateur) ; sans choix, la mission ouverte la plus récente est retenue.
 
 ## Vocabulaire
 - « **Anomalies** » : signaux statistiques et contrôles qualité sur les données importées. « **Écarts d'audit** » : anomalies au sens des normes (*misstatements*) relevées par l'auditeur.

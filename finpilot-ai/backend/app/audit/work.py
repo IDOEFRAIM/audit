@@ -17,6 +17,7 @@ from app.audit import misstatements as mst
 from app.audit import mus
 from app.audit import planning as pl
 from app.audit import service as svc
+from app.audit import versions_diff as vd
 from app.core.errors import ConflictError, NotFoundError
 from app.diagnostic import balance as bal
 from app.imports.service import get_org
@@ -711,12 +712,19 @@ def blockers(session: Session, e: AuditEngagement) -> list[str]:
     sheets = list(session.scalars(select(AuditWorkpaper).where(AuditWorkpaper.engagement_id == e.id)))
     if not sheets:
         out.append("Aucune feuille de travail")
+    assessed = vd.assess_workpapers(session, e.organization_id, e)
     for w in sheets:
+        a = assessed[w.id]
+        if a["state"] == "superseded":
+            continue  # remplacée par une feuille identique sur la version courante : non bloquante
         st = svc.workpaper_state(session, w, current)
         if st["conclusion"] not in svc.CONCLUDING:
             out.append(f"{w.title} : sans conclusion")
-        elif st["stale"]:
-            out.append(f"{w.title} : calculée sur une version de données antérieure")
+        elif st["stale"] and a["state"] == "impacted":
+            out.append(
+                f"{w.title} : calculée sur une version de données antérieure, données modifiées depuis "
+                f"({'; '.join(a['reasons'])}) : à revoir ou à refaire"
+            )
     for p in procedures(session, e):
         if p.status not in ("done", "not_applicable"):
             out.append(f"Procédure « {p.title} » : {PROC_STATUS[p.status].lower()}")

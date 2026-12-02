@@ -3,7 +3,8 @@
 Analyse comptable et financière locale (SYSCOHADA en cible prudente). **Le moteur comptable calcule ; le LLM interprète.**
 
 > Phase 8 (diagnostic de performance, investigation du résultat, notes, rapport, dimensions de bilan avec classification explicite) : voir [docs/phase8.md](docs/phase8.md) ; migrations `0005` et `0006` à appliquer (`alembic upgrade head`).
-> Module d'audit (missions, tests de dépistage sur le journal, échantillons reproductibles, feuilles de travail relues par l'auditeur) : voir [docs/audit.md](docs/audit.md) ; migrations `0007`, `0008` et `0010` (démarche en 7 étapes : connaissance, contrôle interne, suivi).
+> Module d'audit (missions, tests de dépistage sur le journal, échantillons reproductibles, feuilles de travail relues par l'auditeur) : voir [docs/audit.md](docs/audit.md) ; migrations `0007`, `0008` et `0010` (démarche en 7 étapes : connaissance, contrôle interne, suivi). Rapprochement bancaire : [docs/rapprochement-bancaire.md](docs/rapprochement-bancaire.md) (migrations `0011` et `0013`, pointage en lot). Versions de balance et feuilles périmées : [docs/versions-balance.md](docs/versions-balance.md). Pièces demandées et circularisation : [docs/pieces-circularisation.md](docs/pieces-circularisation.md) (migration `0012`).
+> Planification de mission (périmètre, objectifs, risques majeurs, calendrier, équipe, assistant de planification, versions validées, dossier PDF) : voir [docs/audit/PLANNING_MODULE_ARCHITECTURE.md](docs/audit/PLANNING_MODULE_ARCHITECTURE.md) ; migration `0014`.
 > Gestion documentaire (pièces justificatives, extraction, rattachements, justification des écritures) : voir [docs/documents.md](docs/documents.md) ; migration `0009`.
 >
 > Pilote comptable : voir [docs/pilote.md](docs/pilote.md) (lancement, jeux fictifs, attendus, limites) et [docs/pilote-session.md](docs/pilote-session.md).

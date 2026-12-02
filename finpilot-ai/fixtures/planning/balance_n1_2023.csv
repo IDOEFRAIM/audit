@@ -1,0 +1,22 @@
+Compte;Libellé;Débit ouverture;Crédit ouverture;Mouvement débit;Mouvement crédit;Solde débiteur;Solde créditeur;Période;Devise
+101000;Capital social;0;0;0;0;0;100000000;2023-12;XOF
+111000;Réserve légale;0;0;0;0;0;10000000;2023-12;XOF
+121000;Report à nouveau créditeur;0;0;0;0;0;75000000;2023-12;XOF
+162000;Emprunts auprès des établissements de crédit;0;0;0;0;0;30000000;2023-12;XOF
+241000;Matériel et outillage;0;0;0;0;60000000;0;2023-12;XOF
+284100;Amortissements du matériel;0;0;0;0;0;25000000;2023-12;XOF
+311000;Marchandises;0;0;0;0;95000000;0;2023-12;XOF
+401000;Fournisseurs;0;0;0;0;0;80000000;2023-12;XOF
+411000;Clients;0;0;0;0;140000000;0;2023-12;XOF
+421000;Personnel, rémunérations dues;0;0;0;0;0;6000000;2023-12;XOF
+431000;Sécurité sociale;0;0;0;0;0;7000000;2023-12;XOF
+441000;État, impôts et taxes;0;0;0;0;0;9000000;2023-12;XOF
+521000;Banques;0;0;0;0;63000000;0;2023-12;XOF
+571000;Caisse;0;0;0;0;2000000;0;2023-12;XOF
+601000;Achats de marchandises;0;0;0;0;430000000;0;2023-12;XOF
+622000;Locations;0;0;0;0;24000000;0;2023-12;XOF
+624000;Transports;0;0;0;0;18000000;0;2023-12;XOF
+641000;Impôts et taxes;0;0;0;0;15000000;0;2023-12;XOF
+661000;Rémunérations du personnel;0;0;0;0;80000000;0;2023-12;XOF
+681000;Dotations aux amortissements;0;0;0;0;15000000;0;2023-12;XOF
+701000;Ventes de marchandises;0;0;0;0;0;600000000;2023-12;XOF

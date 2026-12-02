@@ -13,6 +13,7 @@ export const PANIERS: readonly Panier[] = [
       { label: "Accueil de la mission", href: "/audit" },
       { label: "Dossiers & Paramètres", href: "/dossiers" },
       { label: "Imports", href: "/imports" },
+      { label: "Versions de balance", href: "/audit/versions" },
       { label: "Documents", href: "/documents" },
     ],
   },
@@ -22,6 +23,7 @@ export const PANIERS: readonly Panier[] = [
     label: "Planification & Risques",
     short: "Planification",
     items: [
+      { label: "Dossier de planification", href: "/audit/plan" },
       { label: "Prise de connaissance", href: "/audit/connaissance" },
       { label: "Vue d'ensemble & Diagnostic", href: "/revue-analytique" },
       { label: "Planification & Seuils", href: "/audit/planification" },
@@ -34,8 +36,11 @@ export const PANIERS: readonly Panier[] = [
     n: 3,
     label: "Contrôle des Cycles",
     short: "Cycles",
-    // Un seul écran : cliquer sur le panier l'ouvre directement (pas de sous-menu redondant).
-    items: [{ label: "Contrôle des cycles", href: "/audit/cycles" }],
+    items: [
+      { label: "Contrôle des cycles", href: "/audit/cycles" },
+      { label: "Rapprochement bancaire", href: "/audit/rapprochement" },
+      { label: "Pièces & circularisation", href: "/audit/demandes" },
+    ],
   },
   {
     id: "supervision",

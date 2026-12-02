@@ -17,7 +17,7 @@ from tests.test_balance_diagnostic import (
     classify,
     csv,
     diag,
-    org,  # noqa: F401  (fixture)
+    org,  # noqa: F401, F811  (fixture)
     two_years,
 )
 
@@ -56,10 +56,14 @@ def test_reference_flow_is_exact_and_reconciled(client: TestClient, org: str, im
     # structure des ressources 2024-12 : capitaux 4 M sur 10 M ; emprunts LT 3 M ; immobilisations 5,5 M sur 10 M
     assert D(f["shares_b"]["equity"]) == D(40) and D(f["shares_b"]["long_term_financial_debt"]) == D(30)
     assert D(f["shares_b"]["fixed_assets_net"]) == D(55)
-    assert D(f["shares_a"]["equity"]) == (D(5_000_000) / D(10_500_000) * 100).quantize(D("0.0001"))  # 5 M sur 10,5 M
+    assert D(f["shares_a"]["equity"]) == (D(5_000_000) / D(10_500_000) * 100).quantize(
+        D("0.0001")
+    )  # 5 M sur 10,5 M
 
 
-def test_partial_classification_gives_lines_without_totals(client: TestClient, org: str, imp: Importer) -> None:  # noqa: F811
+def test_partial_classification_gives_lines_without_totals(
+    client: TestClient, org: str, imp: Importer  # noqa: F811
+) -> None:
     two_years(imp, REF23, REF24)
     part = {"equity": ["10"], "fixed_assets_net": ["24", "28"], "confirmed_by": "Test"}
     assert classify(client, org, part).status_code == 200
@@ -134,8 +138,9 @@ def test_report_includes_the_funds_table(client: TestClient, org: str, imp: Impo
     assert r["run_id"]
     base = f"/api/organizations/{org}"
     draft = client.post(f"{base}/report-drafts", json={"diagnostic_run_ids": [r["run_id"]]}).json()
-    fin = client.post(f"{base}/report-drafts/{draft['id']}/finalize",
-                      json={"expected_revision": draft["revision"]}).json()
+    fin = client.post(
+        f"{base}/report-drafts/{draft['id']}/finalize", json={"expected_revision": draft["revision"]}
+    ).json()
     pdf = client.get(f"{base}/reports/{fin['report_id']}/pdf").content
     text = " ".join(p.extract_text() for p in PdfReader(BytesIO(pdf)).pages)
     assert "Emplois et ressources" in text and "2023-12" in text

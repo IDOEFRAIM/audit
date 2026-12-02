@@ -14,24 +14,32 @@ import { useMission } from "@/lib/mission-context";
 import { auditEngagementSchema, type AuditEngagement } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 import { type Row, loose, money, s as str } from "./common";
+import { BankView } from "./bank-view";
 import { CycleWorkspace } from "./cycles-workspace";
 import { FindingsTab, MisstatementsTab } from "./findings-tabs";
 import { ControlsTab, FollowupTab, KnowledgeTab, StepStrip } from "./method-tabs";
+import { PlanView } from "./plan-view";
 import { PlanningTab } from "./planning-tab";
+import { RequestsView } from "./requests-view";
 import { SummaryTab } from "./summary-tab";
+import { VersionsView } from "./versions-view";
 
 const DISCLAIMER =
   "Outil d'aide à l'audit : les tests dépistent des points à examiner ; seules les conclusions saisies par l'auditeur engagent la mission. Aucune assurance ni conformité réglementaire n'est affirmée ; seuils de travail non normatifs.";
 
 export type AuditTab =
-  | "planning" | "knowledge" | "controls" | "cycles" | "misstatements" | "findings" | "summary" | "followup";
+  | "plan" | "planning" | "knowledge" | "controls" | "cycles" | "bank" | "requests" | "versions" | "misstatements" | "findings" | "summary" | "followup";
 
 /** Écrans de la démarche : titre, sous-titre et adresse. Le programme et les travaux sont dans « cycles ». */
 export const AUDIT_SCREENS: Record<AuditTab, { title: string; subtitle: string; href: string; phase: number }> = {
+  plan: { title: "Dossier de planification", subtitle: "Périmètre, objectifs, risques majeurs, calendrier et équipe : les cinq modules de la planification, reliés entre eux. Les propositions de l'assistant restent à valider.", href: "/audit/plan", phase: 1 },
   planning: { title: "Planification & Seuils", subtitle: "Repère de seuil, seuils de signification et de travail, périodes de balance.", href: "/audit/planification", phase: 1 },
   knowledge: { title: "Prise de connaissance", subtitle: "Sections rédigées par l'auditeur : activité, organisation, environnement, systèmes, parties liées, audit précédent, risques.", href: "/audit/connaissance", phase: 2 },
   controls: { title: "Contrôle interne", subtitle: "Risques et contrôles saisis par l'auditeur, avec l'appréciation de la conception et du fonctionnement.", href: "/audit/controle-interne", phase: 3 },
   cycles: { title: "Contrôle des cycles", subtitle: "Cycle et feuille maîtresse à gauche ; programme de travail, feuilles de travail et échantillons du cycle choisi à droite.", href: "/audit/cycles", phase: 4 },
+  bank: { title: "Rapprochement bancaire", subtitle: "Relevé de la banque pointé avec le compte 52x du journal : pointages confirmés, éléments expliqués et écarts non expliqués.", href: "/audit/rapprochement", phase: 4 },
+  requests: { title: "Pièces & circularisation", subtitle: "Pièces demandées au client (PBC) et confirmations directes des tiers : suivi des réponses, écarts et taux de couverture.", href: "/audit/demandes", phase: 4 },
+  versions: { title: "Versions de balance", subtitle: "Écarts entre deux versions des données (V1 contre V2) : comptes créés, supprimés ou modifiés, impact sur le résultat et feuilles de travail à revoir.", href: "/audit/versions", phase: 1 },
   misstatements: { title: "Écarts d'audit", subtitle: "Écarts relevés, effet cumulé sur le résultat et comparaison au seuil de signification.", href: "/audit/ecarts", phase: 5 },
   findings: { title: "Points d'audit", subtitle: "Constats communiqués à la direction et leur statut.", href: "/audit/points", phase: 5 },
   summary: { title: "Synthèse et clôture", subtitle: "Avancement, points bloquants, conclusion et dossier de synthèse (PDF).", href: "/audit/synthese", phase: 6 },
@@ -196,8 +204,12 @@ function Screen({ orgId, e, tab }: { orgId: string; e: AuditEngagement; tab: Aud
   return (
     <div className="space-y-4">
       {tab === "summary" && <SummaryTab base={base} e={e} onChanged={changed} />}
+      {tab === "plan" && <PlanView base={base} open={open} author={author} />}
       {tab === "planning" && <PlanningTab base={base} open={open} onSaved={changed} />}
       {tab === "cycles" && <CycleWorkspace base={base} open={open} author={author} />}
+      {tab === "requests" && <RequestsView base={base} open={open} author={author} />}
+      {tab === "versions" && <VersionsView base={base} />}
+      {tab === "bank" && <BankView base={base} open={open} author={author} />}
       {tab === "misstatements" && <MisstatementsTab base={base} open={open} author={author} />}
       {tab === "findings" && <FindingsTab base={base} open={open} author={author} />}
       {tab === "knowledge" && <KnowledgeTab base={base} open={open} author={author} />}

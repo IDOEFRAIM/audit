@@ -44,12 +44,20 @@ def download(client: TestClient, org_id: str, rid: str) -> bytes:
 def test_report_generated_without_llm(client: TestClient, two_months: str) -> None:
     def down(_: str, __: str) -> str:
         raise LLMUnavailable("llm arrêté")
+
     use_llm(client, down)
     r = make(client, two_months)
     assert r.status_code == 200 and r.json()["ai_summary_included"] is False
     text = pdf_text(download(client, two_months, r.json()["id"]))
-    for expected in ("Rapport d'analyse financière", "Indicateurs financiers", "Produits", "Charges",
-                     "ni un audit", "Fichier importé", "Sources, hypothèses et limites"):
+    for expected in (
+        "Rapport d'analyse financière",
+        "Indicateurs financiers",
+        "Produits",
+        "Charges",
+        "ni un audit",
+        "Fichier importé",
+        "Sources, hypothèses et limites",
+    ):
         assert expected in text
     assert "Comparaison 2024-01" in text  # deux periodes -> comparaison incluse
     assert "Données insuffisantes" in text  # ratio non calculable : jamais remplace par 0
@@ -66,6 +74,7 @@ def test_report_amounts_match_engine(client: TestClient, two_months: str) -> Non
     rev = next(m for m in a["metrics"] if m["code"] == "revenue" and m["period"] == a["periods"][-1])
     text = pdf_text(download(client, two_months, make(client, two_months).json()["id"]))
     from decimal import Decimal
+
     expected = f"{Decimal(rev['value']):,.2f}".replace(",", " ").replace(".", ",")
     assert expected.replace(" ", "") in text.replace(" ", "").replace(" ", "")
 
@@ -82,8 +91,10 @@ def test_report_requires_chart_of_accounts(client: TestClient, org_id: str) -> N
 
 def test_untrusted_markup_in_labels_does_not_break_pdf(client: TestClient, org: str, imp: Importer) -> None:
     label = "<b>Gras</b> <font color=red>& <para>x"
-    csv = ("entry_id,entry_date,account_code,account_label,debit,credit,currency\n"
-           f'M1,2024-01-10,701000,"{label}",,1000,XOF\nM1,2024-01-10,521000,Banque,1000,,XOF\n').encode()
+    csv = (
+        "entry_id,entry_date,account_code,account_label,debit,credit,currency\n"
+        f'M1,2024-01-10,701000,"{label}",,1000,XOF\nM1,2024-01-10,521000,Banque,1000,,XOF\n'
+    ).encode()
     load(imp, "journal", "m.csv", csv)
     r = make(client, org)
     assert r.status_code == 200
@@ -97,7 +108,9 @@ def test_ai_summary_included_only_when_validated(client: TestClient, two_months:
     assert "Synthèse rédigée par l'IA locale" in pdf_text(download(client, two_months, r["id"]))
 
     clear_cache()  # sinon la redaction deja validee (meme prompt) serait reutilisee : voulu, teste ailleurs
-    use_llm(client, lambda s, u: '{"observations":[{"text":"Le résultat vaut 424242 XOF.","fact_ids":["F1"]}]}')
+    use_llm(
+        client, lambda s, u: '{"observations":[{"text":"Le résultat vaut 424242 XOF.","fact_ids":["F1"]}]}'
+    )
     r = make(client, two_months, include_ai_summary=True).json()
     assert r["ai_summary_included"] is False and r["ai_summary_note"]
     text = pdf_text(download(client, two_months, r["id"]))

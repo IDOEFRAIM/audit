@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import engine as eng
 from app.audit import service as svc
+from app.audit import versions_diff as vd
 from app.audit import work
 from app.core.errors import ConflictError
 from app.imports.service import get_org
@@ -110,6 +111,9 @@ class WorkpaperOut(BaseModel):
     conclusion: str | None
     result: dict[str, Any]
     reviews: list[ReviewOut]
+    # état face à la version courante des données (liste des feuilles seulement) :
+    # {state: current|superseded|impacted|unaffected, reasons: [...], superseded_by: id|None}
+    impact: dict[str, Any] | None = None
 
 
 def _eng_out(e: AuditEngagement) -> EngagementOut:
@@ -218,7 +222,12 @@ def list_workpapers(org_id: str, aid: str, db: Db) -> list[WorkpaperOut]:
     rows = db.scalars(
         select(AuditWorkpaper).where(AuditWorkpaper.engagement_id == e.id).order_by(AuditWorkpaper.created_at)
     )
-    return [_wp_out(db, w, cur) for w in rows]
+    sheets = list(rows)
+    assessed = vd.assess_workpapers(db, org_id, e)
+    out = [_wp_out(db, w, cur) for w in sheets]
+    for o in out:
+        o.impact = assessed.get(o.id)
+    return out
 
 
 @router.post(

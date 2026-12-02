@@ -51,8 +51,9 @@ class Importer:
         self.c, self.org = client, org_id
 
     def upload(self, kind: str, name: str, content: bytes):  # type: ignore[no-untyped-def]
-        return self.c.post(f"/api/organizations/{self.org}/imports",
-                           data={"kind": kind}, files={"file": (name, content)})
+        return self.c.post(
+            f"/api/organizations/{self.org}/imports", data={"kind": kind}, files={"file": (name, content)}
+        )
 
     def stage(self, kind: str, name: str, content: bytes) -> dict:  # type: ignore[type-arg]
         r = self.upload(kind, name, content)

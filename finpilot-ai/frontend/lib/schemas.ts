@@ -651,5 +651,7 @@ export const auditWorkpaperSchema = z.object({
   id: z.string(), kind: z.string(), code: z.string(), title: z.string(), created_by: z.string(), created_at: z.string(),
   data_version_id: z.string(), stale: z.boolean(), conclusion: z.string().nullable(),
   result: z.record(z.string(), z.unknown()), reviews: z.array(auditReviewSchema),
+  // état face à la version courante des données : current | superseded | impacted | unaffected
+  impact: z.object({ state: z.string(), reasons: z.array(z.string()), superseded_by: z.string().nullable() }).nullable().optional(),
 });
 export type AuditWorkpaper = z.infer<typeof auditWorkpaperSchema>;

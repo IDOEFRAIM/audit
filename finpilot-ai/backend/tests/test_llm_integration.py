@@ -24,8 +24,10 @@ def _server_up() -> bool:
 def test_real_model_answer_is_validated_or_falls_back(client: TestClient, org_id: str, imp) -> None:  # type: ignore[no-untyped-def]
     client.patch(f"/api/organizations/{org_id}", json={"chart_of_accounts": "SYSCOHADA"})
     load(imp, "journal", "j.csv", TWO_MONTHS)
-    r = client.post(f"/api/organizations/{org_id}/ai/ask",
-                    json={"question": "Compare les performances des deux derniers mois."})
+    r = client.post(
+        f"/api/organizations/{org_id}/ai/ask",
+        json={"question": "Compare les performances des deux derniers mois."},
+    )
     assert r.status_code == 200
     d = r.json()
     assert d["mode"] in ("llm", "deterministic")

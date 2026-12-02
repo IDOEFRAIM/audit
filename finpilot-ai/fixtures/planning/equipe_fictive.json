@@ -1,0 +1,60 @@
+[
+  {
+    "name": "Amadou Diallo (fictif)",
+    "function": "Associé",
+    "experience": "expert",
+    "role": "partner",
+    "skills": [
+      "supervision",
+      "ventes",
+      "trésorerie"
+    ],
+    "hours_per_day": "6",
+    "unavailability": []
+  },
+  {
+    "name": "Fatou Traoré (fictive)",
+    "function": "Auditrice senior",
+    "experience": "senior",
+    "role": "senior",
+    "skills": [
+      "ventes",
+      "stocks",
+      "immobilisations",
+      "achats"
+    ],
+    "unavailability": [
+      {
+        "from": "2025-02-17",
+        "to": "2025-02-19",
+        "reason": "formation (fictif)"
+      }
+    ]
+  },
+  {
+    "name": "Koffi Mensah (fictif)",
+    "function": "Auditeur junior",
+    "experience": "junior",
+    "role": "junior",
+    "skills": [
+      "achats",
+      "trésorerie"
+    ],
+    "unavailability": []
+  },
+  {
+    "name": "Aïcha Bamba (fictive)",
+    "function": "Auditrice junior",
+    "experience": "unknown",
+    "role": "junior",
+    "skills": [],
+    "hours_per_day": "7",
+    "unavailability": [
+      {
+        "from": "2025-02-03",
+        "to": "2025-02-07",
+        "reason": "autre mission (fictif)"
+      }
+    ]
+  }
+]

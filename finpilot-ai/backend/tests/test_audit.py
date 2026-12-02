@@ -43,9 +43,14 @@ def load(imp: Importer, rows: list[tuple[str, ...]] = ROWS, name: str = "j.csv",
 
 def mission(client: TestClient, org: str, **over: object) -> str:
     body = {
-        "title": "Audit janvier 2024 (fictif)", "date_from": "2024-01-01", "date_to": "2024-01-31",
-        "currency": "XOF", "materiality": "1000000", "created_by": "A. Auditeur",
-        "materiality_basis": "Seuil fixé par l'auditeur pour le test (fictif).", **over,
+        "title": "Audit janvier 2024 (fictif)",
+        "date_from": "2024-01-01",
+        "date_to": "2024-01-31",
+        "currency": "XOF",
+        "materiality": "1000000",
+        "created_by": "A. Auditeur",
+        "materiality_basis": "Seuil fixé par l'auditeur pour le test (fictif).",
+        **over,
     }
     r = client.post(f"/api/organizations/{org}/audits", json=body)
     assert r.status_code == 201, r.text
@@ -53,8 +58,10 @@ def mission(client: TestClient, org: str, **over: object) -> str:
 
 
 def run(client: TestClient, org: str, aid: str, code: str, **params: object) -> dict:  # type: ignore[type-arg]
-    r = client.post(f"/api/organizations/{org}/audits/{aid}/tests",
-                    json={"code": code, "created_by": "A. Auditeur", "params": params})
+    r = client.post(
+        f"/api/organizations/{org}/audits/{aid}/tests",
+        json={"code": code, "created_by": "A. Auditeur", "params": params},
+    )
     assert r.status_code == 201, r.text
     return r.json()  # type: ignore[no-any-return]
 
@@ -79,15 +86,21 @@ def test_detection_tests_reference_values(client: TestClient, org_id: str, imp: 
     md = run(client, org_id, aid, "missing_description")["result"]
     assert md["exceptions_count"] == 2
     bf = run(client, org_id, aid, "benford")["result"]
-    assert bf["status"] == "insufficient" and "300" in bf["reason"]  # jamais une conclusion sur trop peu de données
+    assert (
+        bf["status"] == "insufficient" and "300" in bf["reason"]
+    )  # jamais une conclusion sur trop peu de données
     assert "irrégularité" in unb["limits"]
 
 
 def test_benford_with_enough_data() -> None:
     from datetime import date
 
-    lines = [eng.AuditLine(i, f"P{i}", date(2024, 1, 1), "601000", Decimal(10 ** (i % 3) * (1 + i % 9)),
-                           Decimal(0), "x") for i in range(1, 400)]
+    lines = [
+        eng.AuditLine(
+            i, f"P{i}", date(2024, 1, 1), "601000", Decimal(10 ** (i % 3) * (1 + i % 9)), Decimal(0), "x"
+        )
+        for i in range(1, 400)
+    ]
     res = eng.run_test("benford", lines, Decimal(1), eng.TestParams())
     assert res.status == "completed" and res.summary["n"] == 399
     assert 0 <= res.summary["mad"] < 1 and len(res.summary["digits"]) == 9
@@ -95,8 +108,12 @@ def test_benford_with_enough_data() -> None:
 
 
 def test_sequence_gaps_not_applicable_for_free_ids(client: TestClient, org_id: str, imp: Importer) -> None:
-    rows = [("ABC", "2024-01-05", "601000", "10", "", "a"), ("ABC", "2024-01-05", "401000", "", "10", "a"),
-            ("X-1-Z", "2024-01-06", "601000", "10", "", "a"), ("X-1-Z", "2024-01-06", "401000", "", "10", "a")]
+    rows = [
+        ("ABC", "2024-01-05", "601000", "10", "", "a"),
+        ("ABC", "2024-01-05", "401000", "", "10", "a"),
+        ("X-1-Z", "2024-01-06", "601000", "10", "", "a"),
+        ("X-1-Z", "2024-01-06", "401000", "", "10", "a"),
+    ]
     load(imp, rows)
     aid = mission(client, org_id)
     r = run(client, org_id, aid, "sequence_gaps")["result"]
@@ -110,7 +127,9 @@ def test_no_data_in_scope_is_insufficient_not_zero(client: TestClient, org_id: s
     assert r["status"] == "insufficient" and r["population"] == 0 and r["reason"]
 
 
-def test_sampling_is_reproducible_and_key_items_selected(client: TestClient, org_id: str, imp: Importer) -> None:
+def test_sampling_is_reproducible_and_key_items_selected(
+    client: TestClient, org_id: str, imp: Importer
+) -> None:
     load(imp)
     aid = mission(client, org_id)
     url = f"/api/organizations/{org_id}/audits/{aid}/samples"
@@ -124,7 +143,9 @@ def test_sampling_is_reproducible_and_key_items_selected(client: TestClient, org
     d = client.post(url, json={"created_by": "A", "spec": {"method": "random", "size": 2}}).json()["result"]
     e = client.post(url, json={"created_by": "A", "spec": {"method": "random", "size": 2, "seed": d["seed"]}})
     assert e.json()["result"]["items"] == d["items"]
-    m = client.post(url, json={"created_by": "A", "spec": {"method": "mus", "interval": "1000000", "seed": 1}})
+    m = client.post(
+        url, json={"created_by": "A", "spec": {"method": "mus", "interval": "1000000", "seed": 1}}
+    )
     assert m.status_code == 201
     mus = m.json()["result"]
     keys = [i for i in mus["items"] if i["detail"].startswith("élément clé")]
@@ -146,21 +167,40 @@ def test_reviews_close_and_stale(client: TestClient, org_id: str, imp: Importer)
     # revue : relecteur et statut obligatoires, élément inconnu refusé
     rv = f"{base}/workpapers/{wid}/reviews"
     assert client.post(rv, json={"status": "bogus", "text": "x", "reviewer": "A"}).status_code == 409
-    assert client.post(rv, json={"status": "explained", "text": "x", "reviewer": "A",
-                                 "item_ref": "9999"}).status_code == 409
+    assert (
+        client.post(
+            rv, json={"status": "explained", "text": "x", "reviewer": "A", "item_ref": "9999"}
+        ).status_code
+        == 409
+    )
     item = w["result"]["exceptions"][0]["source_row"]
-    ok = client.post(rv, json={"status": "explained", "text": "Facture vue.", "reviewer": "A. Auditeur",
-                               "item_ref": str(item)})
+    ok = client.post(
+        rv,
+        json={
+            "status": "explained",
+            "text": "Facture vue.",
+            "reviewer": "A. Auditeur",
+            "item_ref": str(item),
+        },
+    )
     assert ok.status_code == 201
     # une revue d'élément ne conclut pas la feuille
     assert client.post(f"{base}/close", json={"closed_by": "A", "conclusion": CONCL}).status_code == 409
-    assert client.post(rv, json={"status": "explained", "text": "Pièces justificatives vues.",
-                                 "reviewer": "A. Auditeur"}).status_code == 201
+    assert (
+        client.post(
+            rv, json={"status": "explained", "text": "Pièces justificatives vues.", "reviewer": "A. Auditeur"}
+        ).status_code
+        == 201
+    )
     wp = client.get(f"{base}/workpapers").json()[0]
     assert wp["conclusion"] == "explained" and len(wp["reviews"]) == 2 and wp["stale"] is False
     # nouvelle donnée : la feuille devient obsolète, clôture refusée
-    load(imp, [("P100", "2024-01-09", "601000", "1", "", "n"), ("P100", "2024-01-09", "401000", "", "1", "n")],
-         "j2.csv", mode="complete")
+    load(
+        imp,
+        [("P100", "2024-01-09", "601000", "1", "", "n"), ("P100", "2024-01-09", "401000", "", "1", "n")],
+        "j2.csv",
+        mode="complete",
+    )
     wp = client.get(f"{base}/workpapers").json()[0]
     assert wp["stale"] is True
     refused = client.post(f"{base}/close", json={"closed_by": "A. Auditeur", "conclusion": CONCL})
@@ -176,13 +216,19 @@ def test_close_makes_engagement_immutable(client: TestClient, org_id: str, imp: 
     aid = mission(client, org_id)
     base = f"/api/organizations/{org_id}/audits/{aid}"
     w = run(client, org_id, aid, "duplicate_lines")
-    client.post(f"{base}/workpapers/{w['id']}/reviews",
-                json={"status": "unresolved", "text": "À suivre avec le client.", "reviewer": "A. Auditeur"})
+    client.post(
+        f"{base}/workpapers/{w['id']}/reviews",
+        json={"status": "unresolved", "text": "À suivre avec le client.", "reviewer": "A. Auditeur"},
+    )
     c = client.post(f"{base}/close", json={"closed_by": "A. Auditeur", "conclusion": CONCL})
     assert c.status_code == 200 and c.json()["status"] == "closed" and c.json()["closed_by"] == "A. Auditeur"
     assert client.post(f"{base}/tests", json={"code": "benford", "created_by": "A"}).status_code == 409
-    assert client.post(f"{base}/workpapers/{w['id']}/reviews",
-                       json={"status": "explained", "text": "y", "reviewer": "A"}).status_code == 409
+    assert (
+        client.post(
+            f"{base}/workpapers/{w['id']}/reviews", json={"status": "explained", "text": "y", "reviewer": "A"}
+        ).status_code
+        == 409
+    )
     csv = client.get(f"{base}/export.csv")
     assert csv.status_code == 200 and "Lignes en double" in csv.text and "Outil d'aide à l'audit" in csv.text
 
@@ -190,8 +236,15 @@ def test_close_makes_engagement_immutable(client: TestClient, org_id: str, imp: 
 def test_validation_and_isolation(client: TestClient, org_id: str, imp: Importer) -> None:
     load(imp)
     url = f"/api/organizations/{org_id}/audits"
-    good = {"title": "t", "date_from": "2024-01-01", "date_to": "2024-01-31", "currency": "XOF",
-            "materiality": "10", "materiality_basis": "justification", "created_by": "A"}
+    good = {
+        "title": "t",
+        "date_from": "2024-01-01",
+        "date_to": "2024-01-31",
+        "currency": "XOF",
+        "materiality": "10",
+        "materiality_basis": "justification",
+        "created_by": "A",
+    }
     assert client.post(url, json={**good, "materiality": "0"}).status_code == 422  # seuil jamais implicite
     assert client.post(url, json={k: v for k, v in good.items() if k != "materiality"}).status_code == 422
     assert client.post(url, json={**good, "date_to": "2023-12-01"}).status_code == 409

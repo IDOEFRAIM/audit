@@ -488,3 +488,97 @@ class AuditFollowup(Base):
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AuditBankStatement(Base):
+    """Releve bancaire importe pour le rapprochement d'un compte de banque. Immuable une fois importe ;
+    les soldes d'ouverture et de cloture sont SAISIS d'apres le releve (jamais deduits)."""
+
+    __tablename__ = "audit_bank_statement"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    engagement_id: Mapped[str] = mapped_column(ForeignKey("audit_engagement.id"), index=True)
+    account: Mapped[str] = mapped_column(String(20))  # compte de banque du journal (ex. 521000)
+    bank_label: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    period_from: Mapped[date] = mapped_column(Date)
+    period_to: Mapped[date] = mapped_column(Date)
+    opening_balance: Mapped[Decimal] = mapped_column(MoneyType)
+    closing_balance: Mapped[Decimal] = mapped_column(MoneyType)
+    source_name: Mapped[str] = mapped_column(String(300))
+    source_sha256: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AuditBankLine(Base):
+    """Ligne du releve : montant signe, point de vue banque (+ = encaissement = debit du compte 52x)."""
+
+    __tablename__ = "audit_bank_line"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    statement_id: Mapped[str] = mapped_column(ForeignKey("audit_bank_statement.id"), index=True)
+    line_no: Mapped[int] = mapped_column(Integer)
+    op_date: Mapped[date] = mapped_column(Date)
+    label: Mapped[str | None] = mapped_column(Text, nullable=True)
+    amount: Mapped[Decimal] = mapped_column(MoneyType)
+
+
+class AuditBankMatch(Base):
+    """Decision de l'auditeur : pointage releve <-> ecriture (kind=match) ou explication d'un element isole
+    (kind=explain, d'un cote ou de l'autre). Ajout seul : une decision est revoquee, jamais effacee."""
+
+    __tablename__ = "audit_bank_match"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    statement_id: Mapped[str] = mapped_column(ForeignKey("audit_bank_statement.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # match | explain
+    bank_line_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    entry_source_row: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    category: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    data_version_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    revoked_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AuditBankGroupItem(Base):
+    """Element d'un pointage en lot (kind=group de AuditBankMatch) : une ligne de releve OU une ecriture.
+    Un lot relie 1 ligne de releve a n ecritures, ou n lignes a 1 ecriture, de sommes exactement egales."""
+
+    __tablename__ = "audit_bank_group_item"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    match_id: Mapped[str] = mapped_column(ForeignKey("audit_bank_match.id"), index=True)
+    bank_line_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    entry_source_row: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class AuditRequest(Base):
+    """Demande de l'auditeur : piece au client (PBC) ou confirmation directe d'un tiers (circularisation).
+    Definition immuable ; l'avancement est un journal d'evenements en ajout seul (AuditRequestEvent)."""
+
+    __tablename__ = "audit_request"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    engagement_id: Mapped[str] = mapped_column(ForeignKey("audit_engagement.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(15))  # pbc | confirmation
+    cycle: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    title: Mapped[str] = mapped_column(String(300))
+    counterparty: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    account: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    book_balance: Mapped[Decimal | None] = mapped_column(MoneyType, nullable=True)  # solde comptable SAISI
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AuditRequestEvent(Base):
+    __tablename__ = "audit_request_event"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    request_id: Mapped[str] = mapped_column(ForeignKey("audit_request.id"), index=True)
+    status: Mapped[str] = mapped_column(String(20))
+    declared_balance: Mapped[Decimal | None] = mapped_column(MoneyType, nullable=True)  # par le tiers
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+from app.persistence import planning_models as _planning_models  # noqa: E402,F401  (enregistre les tables)
