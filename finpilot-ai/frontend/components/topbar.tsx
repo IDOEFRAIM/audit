@@ -45,6 +45,17 @@ function ServerDot() {
   );
 }
 
+/** Bandeau permanent d'un environnement de démonstration : données fictives, aucune authentification. */
+function DemoBanner() {
+  const { data } = useQuery({ queryKey: ["health"], queryFn: fetchHealth });
+  if (!data?.demo_mode) return null;
+  return (
+    <div role="note" className="w-full basis-full bg-amber-100 px-3 py-1 text-center text-xs font-medium text-amber-900" data-testid="demo-banner">
+      ENVIRONNEMENT DE DÉMONSTRATION — données entièrement fictives · version {data.release ?? "candidate"} · aucune authentification : n&apos;importez AUCUNE donnée réelle ni confidentielle
+    </div>
+  );
+}
+
 /** Barre supérieure unique : dossier client › mission active | période | seuil | avancement, assistant. */
 export function Topbar({ onMenu }: { onMenu: () => void }) {
   const { orgs, active, setActiveId } = useOrg();
@@ -65,6 +76,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
   const sel = cn(fieldClass, "h-8 w-auto max-w-56 text-xs font-medium");
   return (
     <header className="sticky top-0 z-30 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 bg-white px-3 py-1.5">
+      <DemoBanner />
       <button
         type="button"
         aria-label="Menu"

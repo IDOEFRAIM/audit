@@ -1,0 +1,55 @@
+[
+ {
+  "name": "Awa Traoré (fictive)",
+  "role": "partner",
+  "experience": "expert",
+  "skills": [
+   "ventes",
+   "achats",
+   "paie",
+   "fiscalité",
+   "stocks",
+   "immobilisations",
+   "écritures comptables",
+   "trésorerie",
+   "capitaux propres",
+   "emprunts",
+   "tiers",
+   "financier",
+   "provisions",
+   "autres produits"
+  ],
+  "verified": [
+   "ventes",
+   "achats"
+  ],
+  "unavailability": []
+ },
+ {
+  "name": "Koffi Mensah (fictif)",
+  "role": "senior",
+  "experience": "senior",
+  "skills": [
+   "ventes",
+   "achats",
+   "stocks",
+   "trésorerie",
+   "paie"
+  ],
+  "verified": [
+   "ventes"
+  ],
+  "unavailability": []
+ },
+ {
+  "name": "Mariam Sy (fictive)",
+  "role": "junior",
+  "experience": "confirmed",
+  "skills": [
+   "ventes",
+   "achats"
+  ],
+  "verified": [],
+  "unavailability": []
+ }
+]

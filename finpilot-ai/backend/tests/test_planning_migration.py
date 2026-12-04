@@ -223,3 +223,46 @@ def test_models_match_migration(tmp_path: Path) -> None:
     assert drift == {}
     with create_engine(url).connect() as conn:
         assert conn.execute(text("select count(*) from plan_header")).scalar() == 0
+
+
+def test_migration_0016_downgrade_and_upgrade_preserve_planning_data(tmp_path: Path, settings: Settings) -> None:
+    """0016 (corrections de mapping, checklist, grille RND, compétences vérifiées, filiation des risques) : un retour à 0015
+    conserve les tables et colonnes antérieures avec leurs données ; la remontée recrée les objets avec leurs valeurs par
+    défaut. Les données propres à 0016 sont perdues au retour arrière : d'où la sauvegarde exigée avant migration."""
+    db = tmp_path / "m16.db"
+    url = f"sqlite:///{db.as_posix()}"
+    _migrate(url, "head")
+    client = _client(url, settings)
+    org = client.post("/api/organizations", json={"name": "Dossier 0016 (fictif)"}).json()["id"]
+    client.patch(f"/api/organizations/{org}", json={"chart_of_accounts": "SYSCOHADA"})
+    ps.load_dataset(client, org, Importer(client, org))
+    a = ps.Api(client)
+    aid = ps.create_mission(a, org)
+    b = f"/api/organizations/{org}/audits/{aid}/plan"
+    a.post(f"{b}/cycles/seed", {"author": ps.CHEF}, expect=201)
+    a.put(f"{b}/mapping/overrides", {"author": ps.CHEF, "accounts": ["601000"], "cycle_key": "inventory", "justification": "Achats de marchandises : stocks (test)."})
+    a.post(f"{b}/checklist/generate", {"author": ps.CHEF}, expect=201)
+    client.post("/api/planning/auditors", json={"name": "Test", "experience": "senior", "skills": ["ventes"], "verified_skills": ["ventes"]})
+    before = _counts(db)
+    assert before["plan_account_override"] == 1 and before["plan_checklist_item"] > 0
+    _migrate(url, "0015", down=True)
+    con = sqlite3.connect(db)
+    try:
+        tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
+        assert not {"plan_account_override", "plan_checklist_item", "plan_risk_grid"} & tables
+        cols = {r[1] for r in con.execute("pragma table_info(plan_auditor)")}
+        assert "verified_skills" not in cols and "skills" in cols
+        assert con.execute("select count(*) from plan_auditor").fetchone()[0] == before["plan_auditor"]
+        assert con.execute("select count(*) from plan_cycle").fetchone()[0] == before["plan_cycle"]
+    finally:
+        con.close()
+    _migrate(url, "head")
+    after = _counts(db)
+    assert after["plan_auditor"] == before["plan_auditor"] and after["plan_cycle"] == before["plan_cycle"]
+    assert after["plan_account_override"] == 0 and after["plan_checklist_item"] == 0  # perdus au retour arrière (sauvegarde requise)
+    con = sqlite3.connect(db)
+    try:
+        assert con.execute("select verified_skills from plan_auditor limit 1").fetchone()[0] == "[]"  # valeur par défaut
+        assert "grid_version" in {r[1] for r in con.execute("pragma table_info(plan_risk)")}
+    finally:
+        con.close()

@@ -20,6 +20,7 @@ from app.persistence.planning_models import PlanCycle, PlanDocument
 from app.planning import cache
 from app.planning import common as cm
 from app.planning import library as lib
+from app.planning import mapping as mp
 
 ZERO = Decimal(0)
 Q2 = Decimal("0.01")
@@ -88,6 +89,12 @@ def _checked_settings(s: dict[str, Any]) -> dict[str, Any]:
     rr = Decimal(str(s.get("review_hours_ratio", "0.15")))
     if rr < 0 or rr > 1:
         raise ValidationFailure("Part d'heures de revue : entre 0 et 1.")
+    rules = s.get("assignment_rules") or {"below_min_experience": "forbid"}
+    if not isinstance(rules, dict) or rules.get("below_min_experience", "forbid") not in {"forbid", "with_supervision"}:
+        raise ValidationFailure("Règle d'affectation : « forbid » ou « with_supervision ».")
+    mx = s.get("min_experience_by_template") or {}
+    if not isinstance(mx, dict) or any(v not in lib.EXPERIENCE_RANK for v in mx.values()):
+        raise ValidationFailure("Niveaux d'expérience minimaux par modèle : valeurs connues uniquement.")
     by_cycle = s.get("variation_threshold_by_cycle") or {}
     if not isinstance(by_cycle, dict):
         raise ValidationFailure("Seuils de variation par cycle : dictionnaire {cycle: pourcentage}.")
@@ -100,6 +107,8 @@ def _checked_settings(s: dict[str, Any]) -> dict[str, Any]:
         "variation_threshold_pct": str(pct),
         "importance_weight_pct": str(imp),
         "review_hours_ratio": str(rr),
+        "assignment_rules": {"below_min_experience": rules.get("below_min_experience", "forbid")},
+        "min_experience_by_template": dict(mx),
         "variation_threshold_by_cycle": {k: str(Decimal(str(v))) for k, v in by_cycle.items()},
     }
 
@@ -320,15 +329,6 @@ def cycle_out(c: PlanCycle) -> dict[str, Any]:
 # ---------- rattachement des comptes ----------
 
 
-def _cycle_of(account: str, rows: list[PlanCycle]) -> str | None:
-    best: tuple[int, str] | None = None
-    for c in rows:
-        for p in c.prefixes:
-            if account.startswith(p) and (best is None or len(p) > best[0]):
-                best = (len(p), c.key)
-    return best[1] if best else None
-
-
 def _pct(part: Decimal, whole: Decimal) -> str | None:
     return None if whole == 0 else str((part / whole * 100).quantize(Q2, ROUND_HALF_UP))
 
@@ -348,6 +348,89 @@ def _journal_activity(session: Session, e: AuditEngagement) -> dict[str, Decimal
         return out
 
     return cache.cached(("activity", *cache.data_key(session, e)), compute, copy_result=False)  # type: ignore[no-any-return]
+
+
+def foreign_currency(session: Session, e: AuditEngagement) -> dict[str, Any]:
+    """Écritures et soldes exprimés dans une AUTRE devise que celle de la mission : exclus des analyses (jamais convertis ni
+    additionnés à des montants d'une devise incompatible). Restriction prise en charge : une mission = UNE devise.
+    Montants séparés par devise, analyses affectées, décision documentée requise avant validation."""
+    from sqlalchemy import func
+
+    from app.persistence.models import AccountingEntry, TrialBalance
+    from app.versioning import service as versions
+
+    empty: dict[str, Any] = {"entries": {}, "balances": {}, "amounts": {}, "excluded": False, "affected": [], "decision": None}
+    ver = versions.current_version(session, e.organization_id)
+    if ver is None:
+        return empty
+    ids = versions.batch_ids_for(session, e.organization_id, ver.id)
+    ent = session.execute(
+        select(AccountingEntry.currency, func.count(), func.sum(AccountingEntry.debit), func.sum(AccountingEntry.credit))
+        .where(
+            AccountingEntry.organization_id == e.organization_id,
+            AccountingEntry.batch_id.in_(ids),
+            AccountingEntry.entry_date >= e.date_from,
+            AccountingEntry.entry_date <= e.date_to,
+            AccountingEntry.currency != e.currency,
+        )
+        .group_by(AccountingEntry.currency)
+    ).all()
+    bal = session.execute(
+        select(TrialBalance.currency, func.count(), func.sum(TrialBalance.closing_debit), func.sum(TrialBalance.closing_credit))
+        .where(
+            TrialBalance.organization_id == e.organization_id,
+            TrialBalance.batch_id.in_(ids),
+            TrialBalance.currency != e.currency,
+        )
+        .group_by(TrialBalance.currency)
+    ).all()
+    amounts: dict[str, dict[str, str]] = {}
+    for cur, _n, d, c in ent:
+        amounts.setdefault(cur, {})["journal_debit"] = str(d or 0)
+        amounts[cur]["journal_credit"] = str(c or 0)
+    for cur2, _n2, d2, c2 in bal:
+        amounts.setdefault(cur2, {})["balance_closing_debit"] = str(d2 or 0)
+        amounts[cur2]["balance_closing_credit"] = str(c2 or 0)
+    affected: list[str] = []
+    if ent:
+        affected += ["Tests sur les écritures (doublons, fin de période, week-end, montants ronds, ruptures)",
+                     "Activité du journal par cycle (importance des cycles)", "Rapprochement balance / journal", "Repères du seuil de signification issus du journal"]
+    if bal:
+        affected += ["Soldes et variations de comptes (balances)", "Poids des cycles", "Analyse des variations N / N-1"]
+    excluded = bool(ent or bal)
+    signature = "|".join(sorted(f"{k}:{v}" for k, vs in amounts.items() for v in sorted(vs.values()))) + f"#{len(ent)}#{len(bal)}"
+    decision = (cm.settings(cm.header(session, e)).get("currency_decision") or None) if excluded else None
+    return {
+        "entries": {k: int(n) for k, n, _d, _c in ent},
+        "balances": {k: int(n) for k, n, _d, _c in bal},
+        "amounts": amounts,
+        "excluded": excluded,
+        "affected": affected,
+        "mission_currency": e.currency,
+        "signature": signature,
+        "decision": decision if decision and decision.get("signature") == signature else None,
+        "note": "Restriction : une mission est traitée dans UNE devise (celle de la mission). Les lignes dans une autre devise "
+        "sont exclues des analyses, jamais converties ni additionnées ; FinPilot n'embarque pas de conversion de devises : "
+        "l'analyse présentée ne couvre donc PAS ces données.",
+    }
+
+
+def decide_currency(session: Session, e: AuditEngagement, note: str, author: str) -> dict[str, Any]:
+    """Décision documentée du professionnel face à l'exclusion de données en devise étrangère (liée à l'état exact des données :
+    toute nouvelle donnée étrangère exige une nouvelle décision)."""
+    h = cm.ensure_editable(session, e)
+    fx = foreign_currency(session, e)
+    if not fx["excluded"]:
+        raise ValidationFailure("Aucune donnée en devise étrangère à décider.")
+    why = cm.clean(note, "Décision documentée", 20)
+    dec = {"signature": fx["signature"], "note": why, "by": cm.clean(author, "Auteur"), "at": cm.now().isoformat()}
+    st = dict(h.settings or {})
+    st["currency_decision"] = dec
+    h.settings = st
+    cm.touch_status(h)
+    cm.record(session, e, "scope", "currency", "currency_decision", None, {"amounts": fx["amounts"]}, author, justification=why)
+    session.commit()
+    return dec
 
 
 def account_mapping(session: Session, e: AuditEngagement) -> dict[str, Any]:
@@ -396,11 +479,14 @@ def account_mapping(session: Session, e: AuditEngagement) -> dict[str, Any]:
     total_act = sum(activity.values(), ZERO) if activity else ZERO
     by_cycle: dict[str, list[str]] = {}
     unmapped: list[dict[str, Any]] = []
+    ovr = mp.overrides(session, e)
+    cls: dict[str, dict[str, Any]] = {}
     for code in sorted(accounts):
-        k = _cycle_of(code, rows)
+        cls[code] = mp.classify(code, rows, ovr)
+        k = cls[code]["cycle"]
         a = accounts[code]
         if k is None:
-            unmapped.append({"account": code, "label": a["label"], "closing_n": str(a["closing_n"])})
+            unmapped.append({"account": code, "label": a["label"], "closing_n": str(a["closing_n"]), "mapping_status": "unrecognised"})
         else:
             by_cycle.setdefault(k, []).append(code)
     out: list[dict[str, Any]] = []
@@ -429,6 +515,8 @@ def account_mapping(session: Session, e: AuditEngagement) -> dict[str, Any]:
                         "closing_n1": None
                         if accounts[x]["closing_n1"] is None
                         else str(accounts[x]["closing_n1"]),
+                        "mapping_status": cls[x]["status"],
+                        "candidates": cls[x]["candidates"],
                     }
                     for x in codes
                 ],
@@ -488,8 +576,24 @@ def account_mapping(session: Session, e: AuditEngagement) -> dict[str, Any]:
                 + ".",
             }
         )
+    to_confirm = [
+        {"account": x, "label": accounts[x]["label"], "candidates": v["candidates"], "note": v.get("note")}
+        for x, v in cls.items()
+        if v["status"] == "to_confirm"
+    ]
+    if to_confirm:
+        inc.append(
+            {
+                "severity": "warning",
+                "cycle": None,
+                "message": f"{len(to_confirm)} compte(s) à confirmer (rattachement ambigu) : "
+                + ", ".join(t["account"] for t in to_confirm[:8])
+                + ".",
+            }
+        )
     return {
         "status": "completed",
+        "to_confirm": to_confirm,
         "basis": basis,
         "period_n": n,
         "period_n1": n1,

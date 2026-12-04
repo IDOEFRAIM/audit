@@ -525,4 +525,107 @@ describe("AuditView", () => {
     await userEvent.selectOptions(screen.getByLabelText("Responsable Revue des ventes"), "u1");
     await waitFor(() => expect(calls.find((c) => c.key === `POST ${P}/tasks/t1/assign`)?.body).toEqual({ author: "A. Auditeur", owner_id: "u1" }));
   });
+  it("planification : correction groupée du rattachement exige une justification et affiche les conséquences", async () => {
+    const calls: Call[] = [];
+    const SCOPE = { engagement_type_label: "Audit financier (externe)", methodology_supported: true, limits: [], missing: [],
+      entity: { fields: [], missing_required: [] }, cycles: [], documents: [],
+      mapping: { status: "completed", basis: "balance 2024-12", note: "n", inconsistencies: [], cycles: [] } };
+    const ACC = { status: "completed", basis: "balance 2024-12", total: 2, counts: { auto: 1, custom: 0, to_confirm: 0, unrecognised: 1 }, cycles: { inventory: "Stocks", purchases: "Achats" },
+      items: [{ account: "601000", label: "Achats", closing_n: "400", cycle_key: "purchases", cycle_label: "Achats", mapping_status: "auto", status_label: "Automatique", override: null },
+        { account: "999000", label: "Compte spécifique", closing_n: "175", cycle_key: null, cycle_label: null, mapping_status: "unrecognised", status_label: "Non reconnu", override: null }] };
+    mock(calls, { [`GET ${P}`]: PLAN, [`GET ${P}/proposals?status=pending`]: { proposals: [] }, [`GET ${P}/scope`]: SCOPE,
+      [`GET ${P}/mapping/accounts?limit=300`]: ACC, [`GET ${P}/checklist`]: { items: [], counts: {}, missing: 0, overdue: 0, statuses: {} },
+      [`PUT ${P}/mapping/overrides`]: { moved_accounts: ["601000"], cycles: [{ cycle: "inventory" }], review: ["« Stocks » : 0 objectif(s) conservés."], note: "Aucun objectif, risque ni travail n'a été supprimé." } });
+    show("plan");
+    await userEvent.click(await screen.findByRole("button", { name: "Périmètre" }));
+    const panel = await screen.findByTestId("mapping-panel");
+    expect(within(panel).getByText("Non reconnu : 1")).toBeInTheDocument();
+    await userEvent.click(within(panel).getByLabelText("Sélectionner 601000"));
+    await userEvent.selectOptions(within(panel).getByLabelText("Cycle cible"), "inventory");
+    const apply = within(panel).getByRole("button", { name: "Appliquer" });
+    expect(apply).toBeDisabled(); // justification obligatoire
+    await userEvent.type(within(panel).getByLabelText("Justification du rattachement"), "Achats de marchandises : stocks.");
+    await userEvent.click(apply);
+    await waitFor(() => expect(calls.find((c) => c.key === `PUT ${P}/mapping/overrides`)?.body).toEqual({
+      author: "A. Auditeur", accounts: ["601000"], cycle_key: "inventory", justification: "Achats de marchandises : stocks.", provisional: false }));
+    expect(await screen.findByTestId("mapping-impact")).toHaveTextContent("Aucun objectif, risque ni travail n'a été supprimé");
+  });
+
+  it("planification : checklist documentaire, changement de statut transmis, manquants signalés", async () => {
+    const calls: Call[] = [];
+    const SCOPE = { engagement_type_label: "Audit financier (externe)", methodology_supported: true, limits: [], missing: [],
+      entity: { fields: [], missing_required: [] }, cycles: [], documents: [], mapping: { status: "insufficient", reason: "Aucune donnée.", cycles: [] } };
+    const CK = { items: [{ id: "k1", title: "Relevés bancaires de clôture", cycle_label: "Trésorerie", reason: "Existence des soldes", status: "expected", status_label: "Attendu",
+      requested_on: null, received_on: null, due_date: "2024-01-15", comment: null, overdue: true, missing: true }], counts: { expected: 1 }, missing: 1, overdue: 1,
+      statuses: { expected: "Attendu", requested: "Demandé", received: "Reçu", incomplete: "Incomplet", validated: "Validé", not_applicable: "Non applicable" } };
+    mock(calls, { [`GET ${P}`]: PLAN, [`GET ${P}/proposals?status=pending`]: { proposals: [] }, [`GET ${P}/scope`]: SCOPE, [`GET ${P}/checklist`]: CK,
+      [`GET ${P}/mapping/accounts?limit=300`]: { status: "insufficient", reason: "Aucune donnée." }, [`PATCH ${P}/checklist/k1`]: { id: "k1", status: "requested" } });
+    show("plan");
+    await userEvent.click(await screen.findByRole("button", { name: "Périmètre" }));
+    const panel = await screen.findByTestId("checklist-panel");
+    expect(within(panel).getByText("1 manquant(s)")).toBeInTheDocument();
+    expect(within(panel).getByText("1 en retard")).toBeInTheDocument();
+    await userEvent.selectOptions(within(panel).getByLabelText("Statut Relevés bancaires de clôture"), "requested");
+    await waitFor(() => expect(calls.find((c) => c.key === `PATCH ${P}/checklist/k1`)?.body).toMatchObject({ author: "A. Auditeur", status: "requested" }));
+  });
+
+  it("planification : un risque important d'un cycle exclu est signalé et la décision exige une justification", async () => {
+    const calls: Call[] = [];
+    const COV = { program_exists: true, totals: { covered: 0, shared: 0, partial: 0, not_applicable: 0, provisional: 0, uncovered: 0, no_program: 0 }, cycles: [], tasks: [],
+      summary: { objectives: 0, tasks: 0, risks_without_task: 0, tasks_without_owner: 0, review_gaps: 0 }, states: { covered: "Couvert" },
+      excluded_cycle_risks: [{ id: "r1", title: "Soldes de trésorerie non justifiés", cycle_label: "Trésorerie", important: true, decision: null, needs_decision: true }] };
+    mock(calls, { [`GET ${P}`]: PLAN, [`GET ${P}/proposals?status=pending`]: { proposals: [] }, [`GET ${P}/coverage`]: COV, [`GET ${P}/tasks`]: { tasks: [], check: { issues: [] } },
+      [`GET ${P}/objectives`]: { objectives: [], coverage: { issues: [], matrix: { rows: [], assertions: [] } }, general_objective: "x", cycle_labels: {} },
+      [`POST ${P}/risks/r1/excluded-cycle-decision`]: { kind: "justified" } });
+    show("plan");
+    await userEvent.click(await screen.findByRole("button", { name: "Objectifs" }));
+    const box = await screen.findByTestId("excluded-risks");
+    expect(within(box).getByText("important")).toBeInTheDocument();
+    const save = within(box).getByRole("button", { name: "Enregistrer la décision" });
+    expect(save).toBeDisabled();
+    await userEvent.type(within(box).getByLabelText("Justification de la décision"), "Couvert par la mission bancaire distincte.");
+    await userEvent.click(save);
+    await waitFor(() => expect(calls.find((c) => c.key === `POST ${P}/risks/r1/excluded-cycle-decision`)?.body).toEqual({
+      author: "A. Auditeur", kind: "justified", note: "Couvert par la mission bancaire distincte." }));
+  });
+  it("planification : une erreur bloquante renvoie vers l'onglet concerné et l'échéance se règle depuis l'interface", async () => {
+    const calls: Call[] = [];
+    const P2 = { ...PLAN, mission: { ...PLAN.mission, deadline: null, settings: { hours_per_day: "8", holidays: [], review_hours_ratio: "0.15", importance_weight_pct: "5" } },
+      validation: { counts: { error: 1, warning: 0, info: 0 }, can_validate: false, issues: [{ code: "owner_unavailable", severity: "error", message: "1 tâche(s) dont le responsable est indisponible.", entity: "task", entity_id: "t1" }] } };
+    mock(calls, { [`GET ${P}`]: P2, [`GET ${P}/proposals?status=pending`]: { proposals: [] }, [`PUT ${P}/header`]: {},
+      [`GET ${P}/tasks`]: { tasks: [], check: { issues: [] }, settings: {} }, [`GET ${P}/schedule/critical-path`]: { feasible: true, tasks: [], project_working_days: 0 },
+      [`GET ${P}/team`]: { members: [], roles: {}, note: "n" } });
+    show("plan");
+    const dl = await screen.findByLabelText(/Échéance de la mission/);
+    await userEvent.type(dl, "2025-02-28");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer les paramètres" }));
+    await waitFor(() => expect(calls.find((c) => c.key === `PUT ${P}/header`)?.body).toMatchObject({ author: "A. Auditeur", deadline: "2025-02-28" }));
+    await userEvent.click(screen.getByRole("button", { name: /Corriger : 1 tâche/ }));
+    expect(await screen.findByText("Programme prévisionnel de travail")).toBeInTheDocument(); // on arrive sur l'onglet Calendrier
+  });
+  it("planification : propositions de risque non examinées visibles, décision groupée explicite et validation préliminaire justifiée", async () => {
+    const calls: Call[] = [];
+    const P3 = { ...PLAN, mission: { ...PLAN.mission, status: "in_review", status_label: "En revue" },
+      validation: { counts: { error: 1, warning: 0, info: 0 }, can_validate: false, preliminary_possible: true,
+        issues: [{ code: "risks_open_proposals", severity: "error", message: "2 proposition(s) de risque restant à examiner.", entity: "risk" }] } };
+    const RISKS = { risks: [{ id: "r1", title: "Risque A", status: "proposed", cycle_key: "sales", evidence: [], assertions: [] }, { id: "r2", title: "Risque B", status: "proposed", cycle_key: "sales", evidence: [], assertions: [] }], cycle_labels: {} };
+    mock(calls, { [`GET ${P}`]: P3, [`GET ${P}/proposals?status=pending`]: { proposals: [] }, [`GET ${P}/risks`]: RISKS, [`GET ${P}/analysis`]: { analysis: null },
+      [`GET ${P}/materiality`]: { defined: false, benchmark_labels: {} }, [`GET ${P}/tasks`]: { tasks: [], check: { issues: [] } }, [`GET ${P}/analysis/comparison`]: { available: false, reason: "n" },
+      [`GET /planning/risk-grid`]: { current: { version: 0, mapping: { low: "high", moderate: "moderate", high: "low" } }, versions: [], rule: "r" },
+      [`POST ${P}/risks/bulk-decision`]: { done: ["r1"] }, [`POST ${P}/validate`]: { version: 1 } });
+    show("plan");
+    const box = await screen.findByTestId("preliminary-box");
+    const btn = within(box).getByRole("button", { name: "Valider à titre préliminaire" });
+    expect(btn).toBeDisabled(); // justification de 30 caractères exigée
+    await userEvent.type(within(box).getByLabelText("Justification de la validation préliminaire"), "Balance âgée attendue ; propositions à examiner après réception.");
+    await userEvent.click(btn);
+    await waitFor(() => expect(calls.find((c) => c.key === `POST ${P}/validate`)?.body).toMatchObject({ accept_open: true }));
+    await userEvent.click(screen.getByRole("button", { name: "Risques majeurs" }));
+    const bulk = await screen.findByTestId("bulk-risks");
+    expect(bulk).toHaveTextContent("2 proposition(s) de risque à examiner");
+    await userEvent.click(within(bulk).getByLabelText("Tout sélectionner"));
+    await userEvent.type(within(bulk).getByLabelText("Justification commune"), "Sans objet pour ce dossier (cycle traité ailleurs).");
+    await userEvent.click(within(bulk).getByRole("button", { name: "Rejeter avec motif" }));
+    await waitFor(() => expect(calls.find((c) => c.key === `POST ${P}/risks/bulk-decision`)?.body).toMatchObject({ status: "rejected", ids: ["r1", "r2"] }));
+  });
 });

@@ -8,8 +8,9 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states";
 import { API_BASE, api } from "@/lib/api";
 import { type Row, areaCls, asRows, loose, money, s } from "./common";
+import { ChecklistPanel, ComparisonPanel, CriticalPath, MappingPanel, BulkRisks, CurrencyPanel, MergeRisks, PlanSettings, ReplanResult, RiskGridPanel, SplitRisk } from "./plan-extras";
+import { type Tone, useCall, useGet } from "./plan-hooks";
 
-type Tone = "ok" | "warn" | "bad" | "neutral";
 const TABS = [
   ["summary", "Synthèse"], ["scope", "Périmètre"], ["objectives", "Objectifs"],
   ["risks", "Risques majeurs"], ["schedule", "Calendrier des travaux"], ["team", "Équipe intervenante"],
@@ -24,20 +25,6 @@ const ASSERTIONS: Record<string, string> = {
   existence: "Existence", occurrence: "Réalité", completeness: "Exhaustivité", accuracy: "Exactitude", valuation: "Évaluation",
   rights_obligations: "Droits et obligations", cutoff: "Séparation des exercices", classification: "Classification", presentation: "Présentation",
 };
-
-/** Appels du module : GET/POST/PATCH/PUT avec corps JSON, rafraîchit toutes les requêtes du dossier de planification. */
-function useCall(base: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (a: { path: string; json?: unknown; method?: string }) =>
-      api(a.path.startsWith("/") ? a.path : `${base}/plan/${a.path}`, loose, { method: a.method ?? "POST", json: a.json ?? {} }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["plan", base] }),
-  });
-}
-
-function useGet(base: string, path: string, extra = "") {
-  return useQuery({ queryKey: ["plan", base, path + extra], queryFn: () => api(`${base}/plan${path ? "/" + path : ""}${extra}`, loose) });
-}
 
 /**
  * Dossier de planification d'une mission (étape 1) : périmètre, objectifs, risques majeurs, calendrier, équipe.
@@ -54,7 +41,7 @@ export function PlanView({ base, open, author }: { base: string; open: boolean; 
   const canWrite = open && !!who && m.status !== "validated";
   return (
     <div className="space-y-4" data-testid="plan-view">
-      <Header base={base} m={m} open={open} who={who} blocking={Number(((d.validation as Row).counts as Row)?.error ?? 0)} />
+      <Header base={base} m={m} open={open} who={who} blocking={Number(((d.validation as Row).counts as Row)?.error ?? 0)} prelim={(d.validation as Row).preliminary_possible === true} />
       {!who && <p className="text-xs text-amber-700">Renseignez le champ Intervenant (barre du haut) pour modifier la planification.</p>}
       {m.status === "validated" && <p className="text-xs text-slate-600">Planification validée : ouvrez une révision (avec justification) pour la modifier.</p>}
       <nav className="flex flex-wrap gap-1" aria-label="Modules de la planification">
@@ -62,7 +49,7 @@ export function PlanView({ base, open, author }: { base: string; open: boolean; 
           <Button key={k} size="sm" variant={tab === k ? "primary" : "outline"} onClick={() => setTab(k)}>{label}</Button>
         ))}
       </nav>
-      {tab === "summary" && <Summary base={base} d={d} canWrite={canWrite} who={who} />}
+      {tab === "summary" && <Summary base={base} d={d} canWrite={canWrite} who={who} go={setTab} />}
       {tab === "scope" && <Scope base={base} canWrite={canWrite} who={who} />}
       {tab === "objectives" && <Objectives base={base} canWrite={canWrite} who={who} />}
       {tab === "risks" && <Risks base={base} canWrite={canWrite} who={who} />}
@@ -73,9 +60,11 @@ export function PlanView({ base, open, author }: { base: string; open: boolean; 
   );
 }
 
-function Header({ base, m, open, who, blocking }: { base: string; m: Row; open: boolean; who: string; blocking: number }) {
+function Header({ base, m, open, who, blocking, prelim }: { base: string; m: Row; open: boolean; who: string; blocking: number; prelim: boolean }) {
   const call = useCall(base);
   const [note, setNote] = useState("");
+  const [revNote, setRevNote] = useState("");
+  const [openWhy, setOpenWhy] = useState("");
   const st = s(m.status);
   const label = s(m.status_label);
   const tone: Tone = st === "validated" ? "ok" : st === "in_review" ? "warn" : "neutral";
@@ -105,6 +94,15 @@ function Header({ base, m, open, who, blocking }: { base: string; m: Row; open: 
               </label>
               <Button disabled={call.isPending || blocking > 0} title={blocking > 0 ? `${blocking} erreur(s) bloquante(s)` : undefined}
                 onClick={() => call.mutate({ path: "validate", json: { author: who, note: note || null } })}>Valider la planification</Button>
+              {blocking > 0 && prelim && (
+                <div className="w-full rounded border border-amber-300 p-2 text-xs" data-testid="preliminary-box">
+                  <div className="font-medium">Validation PRÉLIMINAIRE : les seules erreurs restantes sont des propositions de risque non examinées.</div>
+                  <p>Elles resteront visibles dans le dossier (section « Risques non définitivement retenus ») et dans la version figée. Cette validation n&apos;équivaut pas à une validation définitive.</p>
+                  <label className="text-slate-600">Justification (30 caractères min.)<input className={fieldClass} value={openWhy} onChange={(e) => setOpenWhy(e.target.value)} aria-label="Justification de la validation préliminaire" /></label>
+                  <Button disabled={call.isPending || openWhy.trim().length < 30}
+                    onClick={() => call.mutate({ path: "validate", json: { author: who, note: note || null, accept_open: true, open_justification: openWhy } })}>Valider à titre préliminaire</Button>
+                </div>
+              )}
               <Button variant="outline" disabled={call.isPending || note.trim().length < 5}
                 onClick={() => call.mutate({ path: "request-corrections", json: { author: who, note } })}>Demander des corrections (motif)</Button>
             </>
@@ -112,10 +110,10 @@ function Header({ base, m, open, who, blocking }: { base: string; m: Row; open: 
           {st === "validated" && (
             <>
               <label className="text-xs text-slate-600">Justification de la révision
-                <input className={fieldClass} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Justification de la révision" />
+                <input className={fieldClass} value={revNote} onChange={(e) => setRevNote(e.target.value)} aria-label="Justification de la révision" />
               </label>
-              <Button variant="outline" disabled={call.isPending || note.trim().length < 10}
-                onClick={() => call.mutate({ path: "revise", json: { author: who, note } })}>Ouvrir une révision</Button>
+              <Button variant="outline" disabled={call.isPending || revNote.trim().length < 10}
+                onClick={() => { call.mutate({ path: "revise", json: { author: who, note: revNote } }); setRevNote(""); }}>Ouvrir une révision</Button>
             </>
           )}
         </div>
@@ -127,7 +125,7 @@ function Header({ base, m, open, who, blocking }: { base: string; m: Row; open: 
 
 // ---------------------------------------------------------------- synthèse
 
-function Summary({ base, d, canWrite, who }: { base: string; d: Row; canWrite: boolean; who: string }) {
+function Summary({ base, d, canWrite, who, go }: { base: string; d: Row; canWrite: boolean; who: string; go: (t: Tab) => void }) {
   const f = d.figures as Row;
   const modules = d.modules as Record<string, Row>;
   const val = d.validation as Row;
@@ -165,20 +163,30 @@ function Summary({ base, d, canWrite, who }: { base: string; d: Row; canWrite: b
         </div>
         {issues.length === 0 ? <p className="text-sm text-slate-600">Aucun constat.</p> : (
           <ul className="space-y-1 text-sm">
-            {issues.map((i, n) => <IssueRow key={n} i={i} />)}
+            {issues.map((i, n) => <IssueRow key={n} i={i} go={go} />)}
           </ul>
         )}
       </Card>
+      <PlanSettings base={base} mission={d.mission as Row} canWrite={canWrite} who={who} />
       <Assistant base={base} canWrite={canWrite} who={who} />
     </div>
   );
 }
 
-function IssueRow({ i }: { i: Row }) {
+/** Onglet où corriger un constat de validation (navigation directe vers l'élément concerné). */
+const ENTITY_TAB: Record<string, [Tab, string]> = {
+  scope: ["scope", "Périmètre"], cycle: ["scope", "Périmètre"], account: ["scope", "Périmètre (rattachement des comptes)"], document: ["scope", "Périmètre"],
+  objective: ["objectives", "Objectifs"], risk: ["risks", "Risques majeurs"], materiality: ["risks", "Risques majeurs (seuil de signification)"],
+  task: ["schedule", "Calendrier des travaux"], schedule: ["schedule", "Calendrier des travaux"], member: ["team", "Équipe"], team: ["team", "Équipe"],
+};
+
+function IssueRow({ i, go }: { i: Row; go: (t: Tab) => void }) {
   const items = asRows(i.items);
+  const target = ENTITY_TAB[s(i.entity, "")];
   return (
     <li>
       <Badge tone={SEV_TONE[s(i.severity)] ?? "neutral"}>{SEV_LABEL[s(i.severity)]}</Badge> {s(i.message)}
+      {target && <Button size="sm" variant="outline" className="ml-2" onClick={() => go(target[0])} aria-label={`Corriger : ${s(i.message)}`}>Corriger dans « {target[1]} »</Button>}
       {items.length > 0 && (
         <details className="ml-1 inline-block align-top text-xs text-slate-600">
           <summary className="cursor-pointer underline">voir le détail</summary>
@@ -291,6 +299,16 @@ function Scope({ base, canWrite, who }: { base: string; canWrite: boolean; who: 
 
       <Card className="overflow-x-auto">
         <CardTitle hint="rattachement des comptes par préfixes modifiables ; aucune valeur inventée">Cycles et périmètre</CardTitle>
+        {canWrite && cycles.some((c) => c.status === "to_review" && Number(mapBy[s(c.key)]?.accounts_count ?? 0) > 0) && (
+          <div className="mb-2">
+            <Button size="sm" disabled={call.isPending} onClick={async () => {
+              for (const c of cycles.filter((x) => x.status === "to_review" && Number(mapBy[s(x.key)]?.accounts_count ?? 0) > 0)) {
+                await call.mutateAsync({ path: `cycles/${s(c.key)}`, method: "PATCH", json: { author: who, status: "included" } });
+              }
+            }}>Inclure les {cycles.filter((c) => c.status === "to_review" && Number(mapBy[s(c.key)]?.accounts_count ?? 0) > 0).length} cycle(s) comportant des comptes</Button>
+            <span className="ml-2 text-xs text-slate-500">Action groupée : chaque cycle reste modifiable ensuite (les exclusions exigent une justification).</span>
+          </div>
+        )}
         {cycles.length === 0 ? (
           <EmptyBox>Aucun cycle défini. <Button size="sm" disabled={!canWrite} onClick={() => call.mutate({ path: "cycles/seed", json: { author: who } })}>Charger la bibliothèque de cycles</Button></EmptyBox>
         ) : (
@@ -334,6 +352,9 @@ function Scope({ base, canWrite, who }: { base: string; canWrite: boolean; who: 
         )}
       </Card>
 
+      <CurrencyPanel base={base} canWrite={canWrite} who={who} />
+      <MappingPanel base={base} canWrite={canWrite} who={who} />
+      <ChecklistPanel base={base} canWrite={canWrite} who={who} />
       <Docs base={base} canWrite={canWrite} who={who} docs={asRows(d.documents)} />
       {Array.isArray(d.missing) && (d.missing as string[]).length > 0 && (
         <Card><CardTitle>Informations manquantes</CardTitle><ul className="list-disc pl-5 text-sm">{(d.missing as string[]).map((x) => <li key={x}>{x}</li>)}</ul></Card>
@@ -462,7 +483,7 @@ function Objectives({ base, canWrite, who }: { base: string; canWrite: boolean; 
   );
 }
 
-const COVER_TONE: Record<string, Tone> = { covered: "ok", shared: "ok", not_applicable: "neutral", provisional: "warn", uncovered: "bad", no_program: "warn" };
+const COVER_TONE: Record<string, Tone> = { covered: "ok", shared: "ok", partial: "warn", not_applicable: "neutral", provisional: "warn", uncovered: "bad", no_program: "warn" };
 
 /** Chaîne de traçabilité Cycle → Objectif → Assertion → Risque → Travaux (responsable, réviseur, échéance) et décisions de couverture. */
 function Traceability({ base, canWrite, who }: { base: string; canWrite: boolean; who: string }) {
@@ -487,6 +508,7 @@ function Traceability({ base, canWrite, who }: { base: string; canWrite: boolean
           </button>))}
         <span className="text-slate-500">Risques sans travail : {s(sm.risks_without_task, "0")} · travaux sans responsable : {s(sm.tasks_without_owner, "0")} · revues sans réviseur : {s(sm.review_gaps, "0")}</span>
       </div>
+      <ExcludedRisks base={base} canWrite={canWrite} who={who} risks={asRows(d.excluded_cycle_risks)} />
       {canWrite && <input className={fieldClass + " mb-2 max-w-md"} placeholder="Justification (10 caractères min.) pour une décision de couverture" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Justification de couverture" />}
       {asRows(d.cycles).map((c) => (
         <details key={s(c.cycle_key)} className="mb-1" open={asRows(c.objectives).some((o) => o.state === "uncovered")}>
@@ -514,12 +536,46 @@ function Traceability({ base, canWrite, who }: { base: string; canWrite: boolean
   );
 }
 
+const EXCL_KINDS: Record<string, string> = { reintegrate: "Réintégrer le cycle", transversal: "Travail transversal", justified: "Maintenir, justifié" };
+
+/** Risques rattachés à un cycle exclu : le professionnel réintègre, répond par un travail transversal ou justifie. */
+function ExcludedRisks({ base, canWrite, who, risks }: { base: string; canWrite: boolean; who: string; risks: Row[] }) {
+  const call = useCall(base);
+  const tasks = useGet(base, "tasks");
+  const [f, setF] = useState<Record<string, { kind: string; note: string; task: string }>>({});
+  if (risks.length === 0) return null;
+  const transversal = asRows(tasks.data?.tasks).filter((t) => ((t.cycle_keys as string[]) ?? []).length === 0);
+  return (
+    <div className="mb-3 rounded border border-amber-300 p-2 text-xs" data-testid="excluded-risks">
+      <div className="font-medium">Risques rattachés à un cycle exclu</div>
+      {call.error != null && <ErrorBox error={call.error} />}
+      {risks.map((r) => {
+        const id = s(r.id);
+        const v = f[id] ?? { kind: "justified", note: "", task: "" };
+        const dec = r.decision as Row | null;
+        return (
+          <div key={id} className="mt-1 border-t border-slate-100 pt-1">
+            <Badge tone={r.important === true ? "bad" : "warn"}>{r.important === true ? "important" : "à examiner"}</Badge> {s(r.title)} <span className="text-slate-500">({s(r.cycle_label)})</span>
+            {dec ? <div className="text-slate-600">Décision : {EXCL_KINDS[s(dec.kind)]} — {s(dec.note)} ({s(dec.by)})</div> : canWrite && (
+              <div className="mt-1 flex flex-wrap items-end gap-2">
+                <select className={fieldClass + " max-w-48"} aria-label="Décision" value={v.kind} onChange={(e) => setF({ ...f, [id]: { ...v, kind: e.target.value } })}>{Object.entries(EXCL_KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                {v.kind === "transversal" && <select className={fieldClass + " max-w-56"} aria-label="Travail transversal" value={v.task} onChange={(e) => setF({ ...f, [id]: { ...v, task: e.target.value } })}><option value="">— travail transversal —</option>{transversal.map((t) => <option key={s(t.id)} value={s(t.id)}>{s(t.title)}</option>)}</select>}
+                <input className={fieldClass + " max-w-72"} placeholder="Justification (10 caractères min.)" value={v.note} onChange={(e) => setF({ ...f, [id]: { ...v, note: e.target.value } })} aria-label="Justification de la décision" />
+                <Button size="sm" disabled={call.isPending || v.note.trim().length < 10 || (v.kind === "transversal" && !v.task)} onClick={() => call.mutate({ path: `risks/${id}/excluded-cycle-decision`, json: { author: who, kind: v.kind, note: v.note, task_id: v.task || undefined } })}>Enregistrer la décision</Button>
+              </div>)}
+          </div>);
+      })}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- module 3
 
 function Risks({ base, canWrite, who }: { base: string; canWrite: boolean; who: string }) {
   const q = useGet(base, "risks");
   const an = useGet(base, "analysis");
   const mat = useGet(base, "materiality");
+  const tasksQ = useGet(base, "tasks");
   const call = useCall(base);
   const [sel, setSel] = useState<string | null>(null);
   const [form, setForm] = useState({ inherent: "not_assessed", control: "not_assessed", rationale: "", response: "", sigWhy: "" });
@@ -569,14 +625,29 @@ function Risks({ base, canWrite, who }: { base: string; canWrite: boolean; who: 
           <div className="mt-2 space-y-2 text-xs">
             {analysis.stale === true && <Badge tone="bad">calculée sur une version antérieure des données</Badge>}
             {asRows(analysis.signals).length === 0 ? <p>Aucun signal détecté.</p> : (
-              <ul className="space-y-1" data-testid="signals">{asRows(analysis.signals).slice(0, 25).map((x) => <li key={s(x.id)}><Badge tone="warn">signal</Badge> {s(x.title)} <span className="text-slate-400">({s(x.cycle_label, "global")})</span></li>)}</ul>
+              <ul className="space-y-1" data-testid="signals">{asRows(analysis.signals).slice(0, 40).map((x) => {
+                const f = (x.facts ?? {}) as Row;
+                return (
+                  <li key={s(x.id)}><Badge tone={x.level === "potential_anomaly" ? "bad" : x.level === "descriptive" ? "neutral" : "warn"}>{s(x.level_label, "signal")}</Badge> {s(x.title)} <span className="text-slate-400">({s(x.cycle_label, "global")})</span>
+                    {!!f.criteria && (
+                      <details className="ml-1 inline-block align-top text-slate-600"><summary className="cursor-pointer underline">critères et limites</summary>
+                        <div>Critère : {s(f.criteria)}</div><div>Limites : {s(f.limits)}</div>
+                        {asRows(f.evidence).map((ev, n) => <div key={n}>• {s(ev.entry_id)} · {s(ev.entry_date)} · compte {s(ev.account_code)} · {money(ev.amount)} {s(ev.description, "")}</div>)}
+                      </details>)}
+                  </li>);
+              })}</ul>
             )}
             {asRows(analysis.unavailable).length > 0 && <ul className="list-disc pl-5 text-slate-600">{asRows(analysis.unavailable).map((u) => <li key={s(u.analysis)}>Non réalisée ({s(u.analysis)}) : {s(u.reason)}</li>)}</ul>}
             <p className="text-slate-500">{s(analysis.note)}</p>
           </div>
         ) : <p className="mt-2 text-sm text-slate-600">Analyse non réalisée.</p>}
+        <ComparisonPanel base={base} />
       </Card>
 
+      {canWrite && <BulkRisks base={base} who={who} risks={risks} />}
+      {canWrite && <MergeRisks base={base} who={who} risks={risks} />}
+      {canWrite && <SplitRisk base={base} who={who} risks={risks} tasks={asRows(tasksQ.data?.tasks)} />}
+      <RiskGridPanel who={who} canWrite={canWrite} />
       <Card className="overflow-x-auto">
         <CardTitle hint="niveaux qualitatifs ; aucun pourcentage de probabilité ni score global">Registre et matrice des risques</CardTitle>
         {risks.length === 0 ? <p className="text-sm text-slate-600">Aucun risque. Lancez l&apos;analyse puis l&apos;assistant (onglet Synthèse), ou saisissez un risque.</p> : (
@@ -673,6 +744,9 @@ function Schedule({ base, canWrite, who }: { base: string; canWrite: boolean; wh
   const call = useCall(base);
   const [prop, setProp] = useState<Row | null>(null);
   const [alloc, setAlloc] = useState<Row | null>(null);
+  const [revs, setRevs] = useState<Row | null>(null);
+  const [fix, setFix] = useState<Row | null>(null);
+  const [redate, setRedate] = useState(false);
   const [nt, setNt] = useState({ title: "", hours: "", start: "", end: "" });
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
@@ -695,7 +769,9 @@ function Schedule({ base, canWrite, who }: { base: string; canWrite: boolean; wh
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <Button size="sm" disabled={!canWrite || call.isPending} onClick={() => call.mutate({ path: "tasks/generate", json: { author: who } })}>Proposer les travaux (objectifs et risques)</Button>
           <Button size="sm" variant="outline" disabled={!canWrite || call.isPending} onClick={async () => setAlloc(await api(`${base}/plan/allocation`, loose))}>Proposer les responsables</Button>
-          <Button size="sm" variant="outline" disabled={!canWrite || call.isPending} onClick={async () => setProp(await call.mutateAsync({ path: "schedule/propose" }))}>Proposer un calendrier</Button>
+          <Button size="sm" variant="outline" disabled={!canWrite || call.isPending} onClick={async () => setProp(await call.mutateAsync({ path: `schedule/propose${redate ? "?include_dated=true" : ""}` }))}>Proposer un calendrier</Button>
+          <label className="text-xs text-slate-600"><input type="checkbox" checked={redate} onChange={(e) => setRedate(e.target.checked)} aria-label="Recalculer aussi les tâches datées" /> recalculer aussi les tâches déjà datées (les travaux confirmés ne bougent jamais)</label>
+          <Button size="sm" variant="outline" disabled={!canWrite || call.isPending} onClick={async () => setRevs(await api(`${base}/plan/reviewers`, loose))}>Proposer les réviseurs</Button>
           <Badge tone="neutral">budget total {s(chk.budget_hours)} h</Badge>
           <Badge tone={chk.feasible === true ? "ok" : "bad"}>{chk.feasible === true ? "calendrier faisable" : "conflits bloquants"}</Badge>
         </div>
@@ -703,12 +779,29 @@ function Schedule({ base, canWrite, who }: { base: string; canWrite: boolean; wh
           <div className="mb-3 rounded border border-slate-200 p-2 text-xs" data-testid="allocation-proposal">
             {asRows(alloc.proposals).length === 0 ? <p>Aucune affectation à proposer (toutes les tâches ont un responsable, ou aucune n&apos;est possible).</p> : (
               <>
-                <p>{asRows(alloc.proposals).length} affectation(s) proposée(s) : contraintes obligatoires (disponibilité, conflit d&apos;intérêts, capacité) respectées ; compétences non renseignées non présumées.</p>
-                {canWrite && <Button size="sm" onClick={async () => { await call.mutateAsync({ path: "allocation/apply", json: { author: who, items: asRows(alloc.proposals).map((x) => ({ task_id: s(x.task_id), owner_id: s(x.owner_id) })) } }); setAlloc(null); }}>Appliquer ces affectations</Button>}
+                <p>{asRows(alloc.proposals).length} affectation(s) proposée(s) — <b>allocation prévisionnelle</b> (faisabilité calendaire non confirmée tant que les travaux ne sont pas datés) : contraintes obligatoires (disponibilité, conflit d&apos;intérêts, capacité de la période, compétences obligatoires établies, niveau minimal) respectées ; compétences inconnues jamais présumées.{asRows(alloc.proposals).filter((x) => x.supervised === true).length > 0 && ` ${asRows(alloc.proposals).filter((x) => x.supervised === true).length} sous supervision.`}</p>
+                {canWrite && <Button size="sm" onClick={async () => { await call.mutateAsync({ path: "allocation/apply", json: { author: who, items: asRows(alloc.proposals).map((x) => ({ task_id: s(x.task_id), owner_id: s(x.owner_id) })) } }); setAlloc(await api(`${base}/plan/allocation`, loose)); }}>Appliquer ces affectations</Button>}
               </>
+            )}
+            {asRows(((alloc.capacity as Row | undefined)?.people)).length > 0 && (
+              <table className="mt-1 text-xs" aria-label="Capacité prévisionnelle"><thead><tr className="text-slate-500"><th className="pr-3 text-left">Intervenant</th><th className="pr-3" data-num>Charge (h)</th><th className="pr-3" data-num>Capacité (h)</th><th data-num>Marge (h)</th></tr></thead>
+                <tbody>{asRows((alloc.capacity as Row).people).map((p) => <tr key={s(p.auditor_id)} className={p.over_capacity === true ? "text-red-700" : ""}><td className="pr-3">{s(p.name)}</td><td className="pr-3 tabular">{s(p.total_hours)}</td><td className="pr-3 tabular">{s(p.capacity_hours, "non évaluable")}</td><td className="tabular">{s(p.margin_hours)}</td></tr>)}</tbody></table>
             )}
             {asRows(alloc.unresolved).length > 0 && (
               <ul className="mt-1 list-disc pl-5 text-amber-700">{asRows(alloc.unresolved).map((u) => <li key={s(u.task_id)}>Aucune solution pour « {s(u.title)} » : {((u.reasons as string[]) ?? []).slice(0, 2).join(" ; ")}</li>)}</ul>
+            )}
+          </div>
+        )}
+        {revs && (
+          <div className="mb-3 rounded border border-slate-200 p-2 text-xs" data-testid="reviewer-proposal">
+            {asRows(revs.proposals).length === 0 ? <p>Aucun réviseur à proposer.</p> : (
+              <>
+                <p>{asRows(revs.proposals).length} réviseur(s) proposé(s) : jamais l&apos;exécutant, disponible après la fin du travail, heures de revue imputées sur la charge (part réglable, hypothèse).</p>
+                {canWrite && <Button size="sm" onClick={async () => { await call.mutateAsync({ path: "reviewers/apply", json: { author: who, items: asRows(revs.proposals).map((x) => ({ task_id: s(x.task_id), reviewer_id: s(x.reviewer_id) })) } }); setRevs(null); }}>Appliquer ces réviseurs</Button>}
+              </>
+            )}
+            {asRows(revs.unresolved).length > 0 && (
+              <ul className="mt-1 list-disc pl-5 text-amber-700">{asRows(revs.unresolved).map((u) => <li key={s(u.task_id)}>Aucun réviseur pour « {s(u.title)} » : {((u.reasons as string[]) ?? []).slice(0, 2).join(" ; ")}</li>)}</ul>
             )}
           </div>
         )}
@@ -724,7 +817,7 @@ function Schedule({ base, canWrite, who }: { base: string; canWrite: boolean; wh
             <thead><tr className="text-slate-500"><th className="pr-3">Tâche</th><th className="pr-3">Cycle</th><th className="pr-3" data-num>Heures</th><th className="pr-3">Dates</th><th className="pr-3">Après</th><th className="pr-3">Responsable</th><th>Réviseur</th></tr></thead>
             <tbody>{tasks.map((t) => (
               <tr key={s(t.id)} className="border-t border-slate-100 align-top">
-                <td className="pr-3"><div className="font-medium">{s(t.title)}</div><div className="text-slate-500">{s(t.work_type_label)} · {s(t.origin)}</div></td>
+                <td className="pr-3"><div className="font-medium">{s(t.title)}</div><div className="text-slate-500">{s(t.work_type_label)} · {s(t.origin)}{t.min_experience ? ` · niveau minimal : ${s(t.min_experience)}` : ""}</div></td>
                 <td className="pr-3">{(t.cycle_keys as string[]).map((k) => cl[k] ?? k).join(", ") || "transversal"}</td>
                 <td className="pr-3 tabular">{s(t.hours)}{t.hours_basis === "hypothesis" && <div className="text-amber-700">hypothèse</div>}</td>
                 <td className="pr-3 whitespace-nowrap">{s(t.start_date)} → {s(t.end_date)}</td>
@@ -753,12 +846,15 @@ function Schedule({ base, canWrite, who }: { base: string; canWrite: boolean; wh
           </div>
         )}
       </Card>
+      <CriticalPath base={base} />
       <Card><CardTitle hint="diagramme de Gantt (dates des tâches)">Calendrier</CardTitle><Gantt tasks={tasks} names={Object.fromEntries(members.map((m) => [s(m.auditor_id), s(m.name)]))} /></Card>
       <Card>
         <CardTitle hint="contrôles déterministes de dépendances, dates, disponibilités et charge">Conflits et contrôles</CardTitle>
         {issues.length === 0 ? <p className="text-sm text-slate-600">Aucun conflit détecté.</p> : (
-          <ul className="space-y-1 text-xs" data-testid="schedule-issues">{issues.map((i, n) => <li key={n}><Badge tone={SEV_TONE[s(i.severity)] ?? "neutral"}>{SEV_LABEL[s(i.severity)]}</Badge> {s(i.message)}</li>)}</ul>
+          <ul className="space-y-1 text-xs" data-testid="schedule-issues">{issues.map((i, n) => <li key={n}><Badge tone={SEV_TONE[s(i.severity)] ?? "neutral"}>{SEV_LABEL[s(i.severity)]}</Badge> {s(i.message)}
+            {canWrite && i.code === "overload" && !!i.from && <Button size="sm" variant="outline" className="ml-2" onClick={async () => setFix(await api(`${base}/plan/impact/unavailability/replan?auditor_id=${s(i.ref)}&start=${s(i.from)}&end=${s(i.to)}`, loose))}>Proposer une résolution</Button>}</li>)}</ul>
         )}
+        {fix && <ReplanResult base={base} impact={fix} canWrite={canWrite} who={who} onClose={() => setFix(null)} />}
         <p className="mt-2 text-xs text-slate-500">{s(chk.note)}</p>
       </Card>
     </div>
@@ -777,7 +873,9 @@ function Team({ base, canWrite, who }: { base: string; canWrite: boolean; who: s
     mutationFn: (json: unknown) => api("/planning/auditors", loose, { json }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["plan", base] }),
   });
-  const [f, setF] = useState({ name: "", experience: "unknown", skills: "" });
+  const [f, setF] = useState({ name: "", experience: "unknown", skills: "", verified: "" });
+  const [decl, setDecl] = useState<string[]>([]);
+  const rulesQ = useGet(base, "tasks");
   const [role, setRole] = useState("senior");
   const [un, setUn] = useState({ auditor: "", from: "", to: "", reason: "" });
   const [impact, setImpact] = useState<Row | null>(null);
@@ -792,8 +890,10 @@ function Team({ base, canWrite, who }: { base: string; canWrite: boolean; who: s
   const prof: Record<string, Row> = Object.fromEntries(asRows(aud.data?.auditors).map((a) => [s(a.id), a]));
   const addUnavailability = async () => {
     const cur = asRows(prof[un.auditor]?.unavailability) as { from: string; to: string; reason: string }[];
-    await call.mutateAsync({ path: `/planning/auditors/${un.auditor}`, method: "PATCH", json: { unavailability: [...cur, { from: un.from, to: un.to, reason: un.reason || "indisponibilité" }] } });
-    setImpact(await api(`${base}/plan/impact/unavailability?auditor_id=${un.auditor}&start=${un.from}&end=${un.to}`, loose));
+    if (!cur.some((x) => x.from === un.from && x.to === un.to)) { // une période déjà déclarée n'est pas dupliquée : on remesure seulement
+      await call.mutateAsync({ path: `/planning/auditors/${un.auditor}`, method: "PATCH", json: { unavailability: [...cur, { from: un.from, to: un.to, reason: un.reason || "indisponibilité" }] } });
+    }
+    setImpact(await api(`${base}/plan/impact/unavailability/replan?auditor_id=${un.auditor}&start=${un.from}&end=${un.to}`, loose));
     qc.invalidateQueries({ queryKey: ["plan", base] });
   };
   return (
@@ -807,14 +907,34 @@ function Team({ base, canWrite, who }: { base: string; canWrite: boolean; who: s
             <tbody>{members.map((m) => (
               <tr key={s(m.id)} className="border-t border-slate-100">
                 <td className="pr-3 font-medium">{s(m.name)}{m.profile_incomplete === true && <> <Badge tone="warn">profil incomplet</Badge></>}</td>
-                <td className="pr-3">{s(m.role_label)}</td><td className="pr-3">{s(m.experience)}</td><td className="pr-3">{((m.skills as string[]) ?? []).join(", ") || "non renseignées"}</td>
+                <td className="pr-3">{s(m.role_label)}</td><td className="pr-3">{s(m.experience)}</td><td className="pr-3">
+                  {canWrite ? (
+                    <div className="space-y-1">
+                      <input className={fieldClass} defaultValue={((m.skills as string[]) ?? []).join(", ")} placeholder="non renseignées" aria-label={`Compétences déclarées de ${s(m.name)}`}
+                        onBlur={(e) => { const v = e.target.value.split(",").map((x) => x.trim()).filter(Boolean); if (v.join(",") !== ((m.skills as string[]) ?? []).join(",")) call.mutate({ path: `/planning/auditors/${s(m.auditor_id)}`, method: "PATCH", json: { skills: v } }); }} />
+                      <input className={fieldClass} defaultValue={((m.verified_skills as string[]) ?? []).join(", ")} placeholder="vérifiées : aucune" aria-label={`Compétences vérifiées de ${s(m.name)}`}
+                        onBlur={(e) => { const v = e.target.value.split(",").map((x) => x.trim()).filter(Boolean); if (v.join(",") !== ((m.verified_skills as string[]) ?? []).join(",")) call.mutate({ path: `/planning/auditors/${s(m.auditor_id)}`, method: "PATCH", json: { verified_skills: v } }); }} />
+                    </div>
+                  ) : (((m.skills as string[]) ?? []).join(", ") || "non renseignées")}</td>
                 <td className="pr-3">{((m.cycle_keys as string[]) ?? []).map((k) => cl[k] ?? k).join(", ") || "—"}</td>
                 <td className="pr-3">{asRows(prof[s(m.auditor_id)]?.unavailability).map((u) => `${s(u.from)} → ${s(u.to)}`).join(" ; ") || "—"}</td>
                 <td>{m.independence_declared === true ? <Badge tone="neutral">déclarée par {s(m.independence_declared_by)}</Badge>
-                  : canWrite ? <Button size="sm" variant="outline" disabled={call.isPending} onClick={() => call.mutate({ path: `team/${s(m.id)}/independence`, json: { by: who } })}>Enregistrer la déclaration</Button> : <Badge tone="warn">non déclarée</Badge>}</td>
+                  : canWrite ? <label className="whitespace-nowrap"><input type="checkbox" checked={decl.includes(s(m.id))} onChange={() => setDecl((p) => (p.includes(s(m.id)) ? p.filter((x) => x !== s(m.id)) : [...p, s(m.id)]))} aria-label={`Déclaration d'indépendance de ${s(m.name)}`} /> à enregistrer</label> : <Badge tone="warn">non déclarée</Badge>}</td>
               </tr>))}
             </tbody>
           </table>
+        )}
+        {canWrite && members.some((m) => m.independence_declared !== true) && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <Button size="sm" variant="outline" disabled={call.isPending || decl.length === 0} onClick={async () => { for (const id of decl) await call.mutateAsync({ path: `team/${id}/independence`, json: { by: who } }); setDecl([]); }}>Enregistrer les {decl.length} déclaration(s) cochée(s)</Button>
+            <span className="text-slate-500">Chaque déclaration reste individuelle : cochez uniquement les personnes concernées.</span>
+          </div>
+        )}
+        {canWrite && (
+          <label className="mt-2 block text-xs text-slate-600">Règle d&apos;affectation sous le niveau d&apos;expérience minimal d&apos;un travail (hypothèse configurable, à valider)
+            <select className={fieldClass + " max-w-96"} aria-label="Règle d'expérience minimale" value={s(((rulesQ.data?.settings as Row | undefined)?.assignment_rules as Row | undefined)?.below_min_experience, "forbid")}
+              onChange={(e) => call.mutate({ path: "header", method: "PUT", json: { author: who, settings: { assignment_rules: { below_min_experience: e.target.value } } } })}>
+              <option value="forbid">Interdit (aucune proposition automatique)</option><option value="with_supervision">Autorisé sous supervision (revue requise)</option></select></label>
         )}
         {canWrite && available.length > 0 && (
           <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -830,8 +950,9 @@ function Team({ base, canWrite, who }: { base: string; canWrite: boolean; who: s
           <div className="mt-3 grid gap-2 sm:grid-cols-4">
             <label className="text-xs text-slate-600">Nouveau profil — nom<input className={fieldClass} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
             <label className="text-xs text-slate-600">Expérience<select className={fieldClass} value={f.experience} onChange={(e) => setF({ ...f, experience: e.target.value })}>{["unknown", "junior", "confirmed", "senior", "expert"].map((x) => <option key={x}>{x}</option>)}</select></label>
-            <label className="text-xs text-slate-600">Compétences (virgules)<input className={fieldClass} value={f.skills} onChange={(e) => setF({ ...f, skills: e.target.value })} /></label>
-            <div className="self-end"><Button size="sm" variant="outline" disabled={createAud.isPending || !f.name.trim()} onClick={() => { createAud.mutate({ name: f.name, experience: f.experience, skills: f.skills.split(",").map((x) => x.trim()).filter(Boolean) }); setF({ name: "", experience: "unknown", skills: "" }); }}>Créer le profil</Button></div>
+            <label className="text-xs text-slate-600">Compétences déclarées (virgules)<input className={fieldClass} value={f.skills} onChange={(e) => setF({ ...f, skills: e.target.value })} /></label>
+            <label className="text-xs text-slate-600">dont vérifiées (virgules)<input className={fieldClass} value={f.verified} onChange={(e) => setF({ ...f, verified: e.target.value })} aria-label="Compétences vérifiées" /></label>
+            <div className="self-end"><Button size="sm" variant="outline" disabled={createAud.isPending || !f.name.trim()} onClick={() => { createAud.mutate({ name: f.name, experience: f.experience, skills: f.skills.split(",").map((x) => x.trim()).filter(Boolean), verified_skills: f.verified.split(",").map((x) => x.trim()).filter(Boolean) }); setF({ name: "", experience: "unknown", skills: "", verified: "" }); }}>Créer le profil</Button></div>
           </div>
         )}
         {canWrite && members.length > 0 && (
@@ -845,19 +966,7 @@ function Team({ base, canWrite, who }: { base: string; canWrite: boolean; who: s
             <div className="self-end"><Button size="sm" variant="outline" disabled={call.isPending || !un.auditor || !un.from || !un.to || un.to < un.from} onClick={addUnavailability}>Enregistrer et mesurer l&apos;impact</Button></div>
           </div>
         )}
-        {impact && (
-          <div className="mt-3 rounded border border-slate-200 p-2 text-xs" data-testid="unavailability-impact">
-            <div className="font-medium">Impact de l&apos;indisponibilité de {s(impact.auditor)} ({(impact.period as string[]).join(" → ")})</div>
-            {asRows(impact.tasks_impacted).length === 0 ? <p>Aucune tâche affectée.</p> : (
-              <ul className="mt-1 list-disc pl-5">
-                {asRows(impact.tasks_impacted).map((t) => (
-                  <li key={s(t.id)}>{s(t.title)} ({s(t.start)} → {s(t.end)}) : {((t.reassignment_options as string[]) ?? []).length > 0 ? `réaffectation possible à ${(t.reassignment_options as string[]).join(", ")}` : "aucune réaffectation possible (contraintes non satisfaites)"}</li>
-                ))}
-              </ul>
-            )}
-            <p className="mt-1 text-slate-500">{s(impact.note)} {s(impact.deadline_note)}</p>
-          </div>
-        )}
+        {impact && <ReplanResult base={base} impact={impact} canWrite={canWrite} who={who} onClose={() => setImpact(null)} />}
         <p className="mt-2 text-xs text-slate-500">{s(team.data?.note)}</p>
       </Card>
       <Card className="overflow-x-auto">

@@ -21,6 +21,7 @@ MAX_ENTRIES = 24
 _lock = threading.Lock()
 _store: OrderedDict[tuple[Any, ...], Any] = OrderedDict()
 stats = {"hits": 0, "misses": 0}
+enabled = True  # désactivable pour mesurer l'apport du cache (benchmark) ; jamais désactivé en production
 
 
 def data_key(session: Session, e: AuditEngagement) -> tuple[Any, ...]:
@@ -30,6 +31,8 @@ def data_key(session: Session, e: AuditEngagement) -> tuple[Any, ...]:
 
 
 def cached(key: tuple[Any, ...], compute: Callable[[], Any], *, copy_result: bool = True) -> Any:
+    if not enabled:
+        return compute()
     with _lock:
         if key in _store:
             _store.move_to_end(key)

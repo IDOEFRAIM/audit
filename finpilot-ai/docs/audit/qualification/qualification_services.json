@@ -1,0 +1,40 @@
+{
+ "dossier": "services",
+ "accounts": 16,
+ "mapping_errors": {},
+ "unrecognised": [],
+ "planted": [],
+ "detected_planted": [],
+ "missed": [],
+ "signals": 9,
+ "strong_signals": [
+  "period_end"
+ ],
+ "unavailable": [],
+ "all_signals": [
+  "period_end",
+  "round_amounts",
+  "variation:121000",
+  "variation:284400",
+  "variation:441000",
+  "variation:521000",
+  "variation:661000"
+ ],
+ "objectives": 26,
+ "coverage_totals": {
+  "covered": 5,
+  "shared": 21,
+  "partial": 0,
+  "not_applicable": 0,
+  "provisional": 0,
+  "uncovered": 0,
+  "no_program": 0
+ },
+ "tasks": 22,
+ "schedule_feasible": true,
+ "schedule_reasons": [],
+ "alloc_unresolved": 0,
+ "validation_blockers": [],
+ "pdf_bytes": 22688,
+ "xlsx_bytes": 26056
+}

@@ -33,7 +33,7 @@ class Api:
             self.writes += 1
         exp = (expect,) if isinstance(expect, int) else expect
         if r.status_code not in exp:
-            raise AssertionError(f"{method.upper()} {url} -> {r.status_code} : {r.text[:400]}")
+            raise AssertionError(f"{method.upper()} {url} -> {r.status_code} : {r.text[:1500]}")
         return r if r.headers.get("content-type", "").startswith("application/pdf") else r.json()
 
     def get(self, url: str, **kw: Any) -> Any:
@@ -312,6 +312,9 @@ def step5_assign(
     if alloc["proposals"]:  # une seule action pour toutes les attributions proposées
         a.post(f"{b}/allocation/apply", {"author": CHEF, "items": [
             {"task_id": p["task_id"], "owner_id": p["owner_id"]} for p in alloc["proposals"]]})
+    # travaux que la règle d'expérience minimale ne permet pas d'attribuer automatiquement : décision manuelle du chef
+    for u in alloc["unresolved"]:
+        a.post(f"{b}/tasks/{u['task_id']}/assign", {"author": CHEF, "owner_id": ids["Fatou"]})
     prop = a.post(f"{b}/schedule/propose?start={start}")
     applied = a.post(f"{b}/schedule/apply", {"author": CHEF, "proposals": prop["proposals"]}) if prop["proposals"] else None
     revs = a.get(f"{b}/reviewers")  # réviseurs proposés une fois les dates connues

@@ -132,6 +132,12 @@ class PlanRisk(Base):
     decided_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     data_version_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    grid_version: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )  # grille RND appliquée à la validation
+    lineage: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict
+    )  # merged_from / merged_into / split_from / split_into
     created_by: Mapped[str] = mapped_column(String(100), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
@@ -145,7 +151,10 @@ class PlanAuditor(Base):
     name: Mapped[str] = mapped_column(String(150))
     function: Mapped[str | None] = mapped_column(String(100), nullable=True)
     experience: Mapped[str] = mapped_column(String(15), default="unknown")
-    skills: Mapped[list[str]] = mapped_column(JSON, default=list)
+    skills: Mapped[list[str]] = mapped_column(JSON, default=list)  # compétences DÉCLARÉES
+    verified_skills: Mapped[list[str]] = mapped_column(
+        JSON, default=list
+    )  # compétences VÉRIFIÉES (sous-ensemble confirmé)
     specialisations: Mapped[list[str]] = mapped_column(JSON, default=list)
     hours_per_day: Mapped[Decimal | None] = mapped_column(MoneyType, nullable=True)
     weekdays: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
@@ -193,7 +202,13 @@ class PlanTask(Base):
     reviewer_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     review_required: Mapped[bool] = mapped_column(default=True)
     depends_on: Mapped[list[str]] = mapped_column(JSON, default=list)
-    required_skills: Mapped[list[str]] = mapped_column(JSON, default=list)
+    required_skills: Mapped[list[str]] = mapped_column(JSON, default=list)  # compétences OBLIGATOIRES
+    desirable_skills: Mapped[list[str]] = mapped_column(
+        JSON, default=list
+    )  # compétences souhaitables (préférence)
+    min_experience: Mapped[str | None] = mapped_column(
+        String(15), nullable=True
+    )  # niveau minimal (hypothèse configurable)
     documents: Mapped[list[str]] = mapped_column(JSON, default=list)
     status: Mapped[str] = mapped_column(String(15), default="planned")
     origin: Mapped[str] = mapped_column(String(10), default="manual")
@@ -260,3 +275,59 @@ class PlanEvent(Base):
     plan_version: Mapped[int] = mapped_column(Integer, default=0)
     impacted: Mapped[list[str]] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+
+
+class PlanAccountOverride(Base):
+    """Correction manuelle du rattachement d'un compte à un cycle (migration 0016). Clé = numéro de compte : la
+    correction survit à une réimportation. Elle prime sur la règle automatique tant que le cycle existe."""
+
+    __tablename__ = "plan_account_override"
+    __table_args__ = (Index("uq_plan_override_account", "engagement_id", "account", unique=True),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    engagement_id: Mapped[str] = mapped_column(ForeignKey("audit_engagement.id"), index=True)
+    account: Mapped[str] = mapped_column(String(40))
+    cycle_key: Mapped[str] = mapped_column(String(40))
+    justification: Mapped[str] = mapped_column(Text)
+    provisional: Mapped[bool] = mapped_column(
+        default=False
+    )  # choix provisoire : le compte reste « à confirmer »
+    created_by: Mapped[str] = mapped_column(String(100), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+class PlanChecklistItem(Base):
+    """Document attendu de la checklist documentaire de la mission (migration 0016)."""
+
+    __tablename__ = "plan_checklist_item"
+    __table_args__ = (Index("ix_plan_checklist_eng_key", "engagement_id", "key"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    engagement_id: Mapped[str] = mapped_column(ForeignKey("audit_engagement.id"), index=True)
+    key: Mapped[str | None] = mapped_column(
+        String(60), nullable=True
+    )  # modèle de la bibliothèque (None = ajout manuel)
+    title: Mapped[str] = mapped_column(String(200))
+    cycle_key: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(15), default="expected")
+    requested_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    received_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    plan_document_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    origin: Mapped[str] = mapped_column(String(10), default="library")
+    created_by: Mapped[str] = mapped_column(String(100), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+class PlanRiskGrid(Base):
+    """Grille qualitative RI/RC → RND, versionnée (globale). Une nouvelle version n'altère jamais les évaluations déjà
+    validées : chaque risque validé mémorise la version appliquée (migration 0016)."""
+
+    __tablename__ = "plan_risk_grid"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    version: Mapped[int] = mapped_column(Integer, unique=True)
+    mapping: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
+    rationale: Mapped[str] = mapped_column(Text)
+    author: Mapped[str] = mapped_column(String(100), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

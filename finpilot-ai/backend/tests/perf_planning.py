@@ -4,6 +4,7 @@ Usage (WSL) : python -m tests.perf_planning 1000 10000 100000 [--no-cache]
 Machine, conditions et résultats : voir docs/audit/PLANNING_SOFTWARE_EXCELLENCE_REPORT.md. Les mesures sont des temps
 d'exécution API (TestClient, SQLite sur disque local) : pas des temps de navigateur. Aucun chiffre n'est extrapolé."""
 
+import json
 import os
 import platform
 import random
@@ -45,6 +46,8 @@ def build(n_lines: int, seed: int = 7) -> tuple[bytes, bytes, bytes]:
         rows.append(f"{pid},{day},{c},,{amt},XOF,Ecriture {k % 997}")
         mov[d] = mov.get(d, 0) + amt
         mov[c] = mov.get(c, 0) - amt
+    if n_lines % 2:  # nombre exact de lignes demandé (test de la limite) : une ligne supplémentaire, volontairement isolée
+        rows.append("P-2024-EXTRA,2024-06-30,411000,1000,,XOF,Ligne isolée (test de limite)")
     head = "Compte;Libellé;Débit ouverture;Crédit ouverture;Mouvement débit;Mouvement crédit;Solde débiteur;Solde créditeur;Période;Devise\n"
 
     def bal(period: str, factor: float) -> bytes:
@@ -122,17 +125,69 @@ def run(n: int, tmp: Path) -> dict[str, object]:
     t.step("travaux (génération)", lambda: a.post(f"{b}/tasks/generate", {"author": CHEF}, expect=201))
     t.step("matrice de couverture", lambda: a.get(f"{b}/coverage"))
     t.step("liste des travaux + contrôles", lambda: a.get(f"{b}/tasks"))
+    t.step("export Excel", lambda: client.get(f"{b}/export.xlsx").content)
+    t.step("export PDF", lambda: client.get(f"{b}/report.pdf").content)
+    t.step("mapping (relecture)", lambda: a.get(f"{b}/mapping"))
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
-    return {"n": n, "status": status, "steps": t.rows, "peak_rss_mb": round(peak),
+    return {"n": n, "status": status, "steps": t.rows, "peak_rss_mb": round(peak), "db_mb": round(db.stat().st_size / 1e6, 1),
             "signals": len(a.get(f"{b}/analysis")["analysis"]["signals"]), "proposals": len(run_["proposals"])}
 
 
+def limit_check(n: int, tmp: Path) -> dict[str, object]:
+    """Import SEUL d'un journal de n lignes : comportement à la limite documentée (200 000 lignes)."""
+    eng = make_engine(f"sqlite:///{(tmp / f'lim_{n}.db').as_posix()}")
+    Base.metadata.create_all(eng)
+    settings = Settings(data_dir=tmp / f"datalim_{n}", max_upload_mb=2000)
+    app = create_app()
+
+    def _s() -> Iterator[Session]:
+        with Session(eng, expire_on_commit=False) as s:
+            yield s
+
+    app.dependency_overrides[get_session] = _s
+    app.dependency_overrides[get_settings] = lambda: settings
+    client = TestClient(app)
+    org = client.post("/api/organizations", json={"name": f"Limite {n} (fictif)"}).json()["id"]
+    client.patch(f"/api/organizations/{org}", json={"chart_of_accounts": "SYSCOHADA"})
+    jr, _, _ = build(n)
+    t0 = time.perf_counter()
+    try:
+        staged, opts, rep = Importer(client, org).run("journal", "j.csv", jr)
+    except AssertionError as exc:  # refus explicite à l'étape de dépôt (limite de lignes) : c'est le comportement attendu
+        return {"n": n, "seconds": round(time.perf_counter() - t0, 1), "refused_at_upload": str(exc)[:200],
+                "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)}
+    out: dict[str, object] = {"n": n, "seconds": round(time.perf_counter() - t0, 1), "can_commit": rep.get("can_commit")}
+    if not rep.get("can_commit"):
+        out["refusal"] = str(rep.get("errors") or rep)[:300]
+    else:
+        r = Importer(client, org).commit(staged["batch_id"], {**opts, "accept_invalid_rows": True})
+        out["commit_status"] = r.status_code
+    out["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
+    return out
+
+
 if __name__ == "__main__":
+    from app.planning import cache
+
+    if "--no-cache" in sys.argv:
+        cache.enabled = False
+    if "--limit" in sys.argv:
+        with tempfile.TemporaryDirectory() as d:
+            for n in [int(x) for x in sys.argv[1:] if x.isdigit()]:
+                print(limit_check(n, Path(d)))
+        sys.exit(0)
+    if "--json" in sys.argv:  # une exécution = un processus (pic mémoire propre) ; une ligne JSON par exécution
+        n0 = int(next(x for x in sys.argv[1:] if x.isdigit()))
+        with tempfile.TemporaryDirectory() as d0:
+            r0 = run(n0, Path(d0))
+        print(json.dumps({"n": n0, "cache": cache.enabled, "peak_rss_mb": r0.get("peak_rss_mb"), "db_mb": r0.get("db_mb"),
+                          "steps": {k: round(v, 3) for k, v in r0["steps"]}}))  # type: ignore[attr-defined]
+        sys.exit(0)
     sizes = [int(x) for x in sys.argv[1:] if x.isdigit()] or [1000]
     print(f"Machine : {platform.platform()} ; CPU {os.cpu_count()} ; Python {platform.python_version()}")
     with tempfile.TemporaryDirectory() as d:
         for n in sizes:
             res = run(n, Path(d))
-            print(f"\n== {n} lignes de journal ==  statut imports: {res['status']}  pic mémoire: {res.get('peak_rss_mb')} Mo")
+            print(f"\n== {n} lignes de journal ==  statut imports: {res['status']}  pic mémoire: {res.get('peak_rss_mb')} Mo  base: {res.get('db_mb')} Mo  cache: {'oui' if cache.enabled else 'non'}")
             for name, sec in res["steps"]:  # type: ignore[attr-defined]
                 print(f"  {sec:8.2f} s  {name}")

@@ -1,0 +1,24 @@
+{
+ "dossier": "revision",
+ "new_signals": 1,
+ "changed_signals": 4,
+ "disappeared": 1,
+ "risks_to_review": 0,
+ "tasks_to_review": 0,
+ "replan_actions": [
+  "reassign",
+  "shift"
+ ],
+ "schedule_after_shortening": [
+  "« Circularisation ou rapprochement des principaux soldes clients » se terminerait le 2025-01-21, après l'échéance du 2025-01-20.",
+  "« Contrôle de la séparation des exercices sur les ventes » se terminerait le 2025-01-23, après l'échéance du 2025-01-20."
+ ],
+ "blockers_after_changes": [
+  "exclusion_unvalidated",
+  "overload",
+  "after_deadline"
+ ],
+ "versions_kept": 1,
+ "alloc_unresolved_initial": 0,
+ "reanalysis_signals": 18
+}

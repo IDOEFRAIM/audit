@@ -15,25 +15,9 @@ def test_ledger_running_balance_and_limits(client: TestClient, org_id: str, imp:
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["status"] == "completed" and d["count"] == 5 and d["truncated"] is False
-    assert [x["entry_date"] for x in d["lines"]] == [
-        "2024-01-10",
-        "2024-01-12",
-        "2024-01-12",
-        "2024-01-15",
-        "2024-01-31",
-    ]
-    assert [x["balance"] for x in d["lines"]] == [
-        "-1000000.0000",
-        "-1007000.0000",
-        "-1014000.0000",
-        "-764000.0000",
-        "-2264000.0000",
-    ]
-    assert (
-        d["total_debit"] == "250000.0000"
-        and d["total_credit"] == "2514000.0000"
-        and d["balance"] == "-2264000.0000"
-    )
+    assert [x["entry_date"] for x in d["lines"]] == ["2024-01-10", "2024-01-12", "2024-01-12", "2024-01-15", "2024-01-31"]
+    assert [x["balance"] for x in d["lines"]] == ["-1000000.0000", "-1007000.0000", "-1014000.0000", "-764000.0000", "-2264000.0000"]
+    assert d["total_debit"] == "250000.0000" and d["total_credit"] == "2514000.0000" and d["balance"] == "-2264000.0000"
     assert "ouverture" in d["limits"]
     # compte sans mouvement : liste vide, jamais une erreur ni un faux zéro caché
     empty = client.get(url, params={"account": "999999"}).json()

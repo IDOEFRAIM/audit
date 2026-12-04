@@ -1,0 +1,53 @@
+{
+ "dossier": "industrial",
+ "accounts": 20,
+ "mapping_errors": {},
+ "unrecognised": [],
+ "planted": [
+  "variation:164000",
+  "variation:231000",
+  "variation:321000"
+ ],
+ "detected_planted": [
+  "variation:164000",
+  "variation:231000",
+  "variation:321000"
+ ],
+ "missed": [],
+ "signals": 14,
+ "strong_signals": [
+  "period_end"
+ ],
+ "unavailable": [],
+ "all_signals": [
+  "period_end",
+  "round_amounts",
+  "variation:121000",
+  "variation:164000",
+  "variation:231000",
+  "variation:284100",
+  "variation:321000",
+  "variation:401000",
+  "variation:411000",
+  "variation:521000",
+  "variation:602000",
+  "variation:603200"
+ ],
+ "objectives": 33,
+ "coverage_totals": {
+  "covered": 6,
+  "shared": 27,
+  "partial": 0,
+  "not_applicable": 0,
+  "provisional": 0,
+  "uncovered": 0,
+  "no_program": 0
+ },
+ "tasks": 25,
+ "schedule_feasible": true,
+ "schedule_reasons": [],
+ "alloc_unresolved": 0,
+ "validation_blockers": [],
+ "pdf_bytes": 24238,
+ "xlsx_bytes": 27649
+}

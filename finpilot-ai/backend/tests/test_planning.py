@@ -289,6 +289,7 @@ def test_preliminary_analysis_exact_facts_and_risk_flow(client: TestClient, org:
     assert upd["detection_suggestion"] == {
         "suggested": "low",
         "provisional": True,
+        "grid_version": 0,
         "reason": upd["detection_suggestion"]["reason"],
     }
     assert (
@@ -612,8 +613,11 @@ def test_team_assignment_constraints_and_allocation(client: TestClient, org: str
     r = client.post(f"{b}/tasks/{t2['id']}/assign", json={"author": A, "owner_id": senior["id"]})
     assert r.status_code == 409 and "indisponible" in r.json()["error"]["message"]
     alloc = ok(client.get(f"{b}/allocation"))
-    prop = next(p for p in alloc["proposals"] if p["task_id"] == t2["id"])
-    assert prop["owner_id"] == junior["id"]  # le senior est indisponible : contrainte obligatoire
+    # le senior est indisponible (contrainte obligatoire) et le junior n'a pas la compétence OBLIGATOIRE « ventes » :
+    # une compétence inconnue ne satisfait jamais une exigence obligatoire → aucune proposition, motif explicite
+    assert not any(p["task_id"] == t2["id"] for p in alloc["proposals"])
+    un = next(u for u in alloc["unresolved"] if u["task_id"] == t2["id"])
+    assert any("compétence obligatoire non établie" in r for r in un["reasons"])
     # déclaration d'indépendance (déclarative) puis disponibilité rétablie : le senior est préféré (compétence)
     ok(client.post(f"{b}/team/{ms['id']}/independence", json={"by": "Samuel", "note": "RAS"}))
     ok(client.patch(f"/api/planning/auditors/{senior['id']}", json={"unavailability": []}))

@@ -21,6 +21,8 @@ export const healthSchema = z.object({
   mode: z.string(),
   multi_tenant_security: z.boolean(),
   llm_configured_url: z.string(),
+  demo_mode: z.boolean().optional(),
+  release: z.string().optional(),
 });
 
 export const stagedSchema = z.object({

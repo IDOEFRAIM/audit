@@ -34,13 +34,46 @@ def tasks(session: Session, e: AuditEngagement, include_cancelled: bool = True) 
     return rows if include_cancelled else [t for t in rows if t.status != "cancelled"]
 
 
+def task_assertions(t: PlanTask) -> set[str] | None:
+    """Assertions RÉELLEMENT traitées par le modèle d'un travail (bibliothèque). None pour un travail manuel ou
+    transversal : on ne présume pas qu'il couvre une assertion donnée."""
+    key = t.template_key or ""
+    if key.startswith("risk:"):
+        for tpl in lib.RISK_TASKS:
+            if f"risk:{tpl['key']}" == key:
+                return set(tpl["assertions"])
+        return None
+    cyc, _, tkey = key.partition(":")
+    for row in lib.CYCLE_TASKS.get(cyc, []):
+        if row[0] == tkey:
+            return set(row[6])
+    return None
+
+
+def assertion_gaps(assertions: list[str], linked: list[PlanTask]) -> tuple[list[str], list[str]]:
+    """(assertions non traitées par aucun travail lié, assertions non vérifiables car liées à un travail manuel)."""
+    qual = [task_assertions(t) for t in linked]
+    known = set().union(*[q for q in qual if q is not None]) if any(q is not None for q in qual) else set()
+    manual = any(q is None for q in qual)
+    missing = [a for a in assertions if a not in known]
+    return ([] if manual else missing), (missing if manual else [])
+
+
 def risks_without_task(session: Session, e: AuditEngagement) -> list[PlanRisk]:
-    """Risques non rejetés qu'aucun travail prévisionnel n'adresse (aucune tâche active ne les cite)."""
+    """Risques non rejetés qu'aucun travail prévisionnel n'adresse (aucune tâche active ne les cite). Les risques d'un
+    cycle exclu sont traités à part (décision documentée : coverage.excluded_cycle_risks)."""
     covered = {rid for t in tasks(session, e, False) for rid in t.risk_ids}
+    from app.persistence.planning_models import PlanCycle
+
+    excluded = {
+        c.key
+        for c in session.scalars(select(PlanCycle).where(PlanCycle.engagement_id == e.id))
+        if c.status in {"excluded", "not_applicable"}
+    }
     return [
         r
         for r in session.scalars(select(PlanRisk).where(PlanRisk.engagement_id == e.id))
-        if r.status != "rejected" and r.id not in covered
+        if r.status != "rejected" and r.id not in covered and r.cycle_key not in excluded
     ]
 
 
@@ -68,6 +101,8 @@ def out(t: PlanTask) -> dict[str, Any]:
         "review_required": t.review_required,
         "depends_on": t.depends_on,
         "required_skills": t.required_skills,
+        "desirable_skills": t.desirable_skills,
+        "min_experience": t.min_experience,
         "documents": t.documents,
         "status": t.status,
         "origin": t.origin,
@@ -135,6 +170,8 @@ def create(session: Session, e: AuditEngagement, author: str, **f: Any) -> PlanT
         review_required=f.get("review_required", True),
         depends_on=f.get("depends_on", []),
         required_skills=f.get("required_skills", []),
+        desirable_skills=f.get("desirable_skills", []),
+        min_experience=f.get("min_experience"),
         documents=f.get("documents", []),
         comment=f.get("comment"),
         origin="manual",
@@ -175,6 +212,8 @@ def update(
         "review_required",
         "depends_on",
         "required_skills",
+        "desirable_skills",
+        "min_experience",
         "documents",
         "comment",
         "status",
@@ -189,6 +228,8 @@ def update(
     _would_cycle(session, e, t)
     if t.status not in {"planned", "confirmed", "cancelled"}:
         raise ValidationFailure("Statut de tâche inconnu.")
+    if t.min_experience is not None and t.min_experience not in lib.EXPERIENCE_RANK:
+        raise ValidationFailure("Niveau d'expérience minimal inconnu.")
     cm.touch_status(h)
     cm.record(session, e, "task", tid, "update", old, out(t), author)
     session.commit()
@@ -218,6 +259,17 @@ def generate_program(
     ]
     created: list[PlanTask] = []
 
+    overrides = cm.settings(h).get("min_experience_by_template") or {}
+
+    def min_exp(key: str, covers: int = 0) -> str | None:
+        if key in overrides:
+            return str(overrides[key]) or None
+        if key in lib.MIN_EXPERIENCE_DEFAULTS:
+            return lib.MIN_EXPERIENCE_DEFAULTS[key]
+        if key.startswith("risk:"):
+            return lib.MIN_EXPERIENCE_RISK_TASK
+        return lib.MIN_EXPERIENCE_WIDE_COVERAGE if covers >= 4 else None
+
     def new(key: str, **kw: Any) -> PlanTask:
         t = PlanTask(
             engagement_id=e.id,
@@ -226,7 +278,8 @@ def generate_program(
             status="planned",
             hours_basis="hypothesis",
             created_by="bibliothèque FinPilot",
-            **kw,
+            min_experience=min_exp(key, len(kw.get("_covers", []))),
+            **{k: v for k, v in kw.items() if k != "_covers"},
         )
         if not dry_run:
             session.add(t)
@@ -271,6 +324,7 @@ def generate_program(
                     review_required=True,
                     required_skills=list(skills),
                     cycle_keys=[cyc],
+                    _covers=list(covers),
                     priority=prio,
                     objective_ids=[o.id for o in tobj],
                     risk_ids=[r.id for r in trisk],
@@ -334,6 +388,9 @@ def generate_program(
         have.get("x_final"),
         have.get("x_file_review"),
     )
+    collect = have.get("x_documents")
+    if kn and kn in created and collect:  # la collecte documentaire précède la prise de connaissance
+        kn.depends_on = [collect.id]
     tests = [t for t in have.values() if t.cycle_keys and t.template_key and ":" in t.template_key]
     for t in created:
         if t.cycle_keys and kn and kn.id != t.id:

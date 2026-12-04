@@ -25,10 +25,11 @@ from app.audit import service as svc
 from app.audit import work
 from app.core.errors import ConflictError, NotFoundError, ValidationFailure
 from app.persistence.models import AccountingAnomaly, AuditControl, AuditEngagement
-from app.persistence.planning_models import PlanObjective, PlanRisk
+from app.persistence.planning_models import PlanObjective, PlanRisk, PlanRiskGrid
 from app.planning import cache
 from app.planning import common as cm
 from app.planning import library as lib
+from app.planning import mapping as mp
 from app.planning import scope as sc
 from app.versioning import service as versions
 
@@ -76,6 +77,66 @@ _LEVEL_OF_KIND = {
     "open_anomalies": "potential_anomaly",
     "unmapped_accounts": "unusual",
 }
+CLOSING_KEYWORDS = (
+    "dotation", "amortissement", "provision", "variation de stock", "inventaire", "régularisation", "regularisation",
+    "charges à payer", "produits constatés", "intérêts", "interets", "écart de conversion", "cca", "fnp",
+)  # libellés usuels d'écritures de clôture (heuristique documentée : un libellé n'est pas une justification)
+RECURRENCE_MIN_MONTHS = 6  # un même compte et un même montant sur au moins 6 mois distincts = régularité, pas anomalie
+
+# Critères de déclenchement, niveau retenu et limites, par test (affichés avec chaque signal)
+JOURNAL_CRITERIA: dict[str, dict[str, str]] = {
+    "duplicate_lines": {"level": "potential_anomaly", "criteria": "Même pièce/date/compte/montant saisi plusieurs fois.",
+                        "limits": "Des opérations légitimes identiques existent (abonnements) : vérifier les pièces."},
+    "sequence_gaps": {"level": "potential_anomaly", "criteria": "Numéro manquant dans une série de pièces séquentielle.",
+                      "limits": "Suppose une numérotation continue ; une série partielle ou multi-sites donne des faux positifs."},
+    "unbalanced_entries": {"level": "potential_anomaly", "criteria": "Pièce dont Σ débit ≠ Σ crédit.", "limits": "Dépend de l'extraction du journal."},
+    "post_closing_reversals": {"level": "potential_anomaly", "criteria": "Pièce de fin d'exercice contre-passée juste après la clôture.",
+                               "limits": "Une extourne de régularisation est normale ; seule la séparation des exercices est en jeu."},
+    "period_end": {"level": "unusual", "criteria": "Écriture ≥ seuil de travail datée dans les derniers jours de l'exercice.",
+                   "limits": "Les écritures de clôture usuelles (dotations, inventaire) sont attendues : le libellé ne les justifie pas."},
+    "round_amounts": {"level": "unusual", "criteria": "Montant rond ≥ seuil de travail.",
+                      "limits": "Loyers, abonnements et échéanciers sont ronds par nature (régularité mensuelle distinguée)."},
+    "near_threshold": {"level": "unusual", "criteria": "Montant juste sous un seuil d'approbation ou de signification.",
+                       "limits": "Dépend du seuil retenu ; un montant isolé n'est pas un fractionnement."},
+    "weekend_entries": {"level": "unusual", "criteria": "Écriture datée un samedi ou dimanche, montant ≥ seuil de travail.",
+                        "limits": "Certaines activités travaillent le week-end ; le seuil exclut les montants inférieurs (voir observation distincte)."},
+}
+
+
+def _recurring_count(code: str, exceptions: list[dict[str, Any]]) -> int:
+    """Nombre d'exceptions de montants ronds expliquées par une régularité (même compte, même montant, ≥ 6 mois) :
+    écartées du taux de discrimination pour ne pas masquer les exceptions isolées derrière des loyers mensuels."""
+    if code != "round_amounts":
+        return 0
+    groups: dict[tuple[str, str], list[str]] = {}
+    for x in exceptions:
+        groups.setdefault((x["account_code"], x["amount"]), []).append(x["entry_date"][:7])
+    return sum(len(v) for v in groups.values() if len(set(v)) >= RECURRENCE_MIN_MONTHS)
+
+
+def classify_journal_test(code: str, exceptions: list[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+    """Niveau de lecture (observation / signal inhabituel / anomalie potentielle) et données justificatives d'un test."""
+    meta = JOURNAL_CRITERIA.get(code, {"level": "unusual", "criteria": "", "limits": ""})
+    level = meta["level"]
+    extra: dict[str, Any] = {}
+    if code == "period_end" and exceptions:
+        usual = [x for x in exceptions if any(k in (x.get("description") or "").lower() for k in CLOSING_KEYWORDS)]
+        extra["closing_like"] = len(usual)
+        if len(usual) == len(exceptions):
+            level = "descriptive"  # uniquement des libellés usuels de clôture : observation, à rapprocher des justificatifs
+    if code == "round_amounts" and exceptions:
+        groups: dict[tuple[str, str], set[str]] = {}
+        for x in exceptions:
+            groups.setdefault((x["account_code"], x["amount"]), set()).add(x["entry_date"][:7])
+        recurring = {k for k, months in groups.items() if len(months) >= RECURRENCE_MIN_MONTHS}
+        rest = [x for x in exceptions if (x["account_code"], x["amount"]) not in recurring]
+        extra["recurring_groups"] = [{"account": k[0], "amount": k[1], "months": len(groups[k])} for k in sorted(recurring)]
+        extra["non_recurring"] = len(rest)
+        if not rest:
+            level = "descriptive"
+    return level, extra
+
+
 SIGNAL_NOTE = (
     "Un signal est un point d'attention à investiguer : ce n'est ni une preuve, ni une fraude, "
     "ni le résultat d'un test d'audit concluant."
@@ -225,6 +286,8 @@ def run_preliminary(
     ver = res["data_version_id"]
     h.analysis_data_version_id = ver
     st = dict(h.settings or {})
+    if st.get("prelim"):  # mémorise l'analyse précédente pour la comparaison avant / après
+        st["prelim_previous"] = st["prelim"]
     if variation_pct is not None and str(variation_pct) != str(st.get("variation_threshold_pct", "20")):
         cm.record(
             session,
@@ -238,7 +301,12 @@ def run_preliminary(
             justification="Seuil de variation modifié",
         )
         st["variation_threshold_pct"] = str(variation_pct)  # le choix du seuil est conservé et tracé
-    st["prelim"] = {"data_version_id": ver, "ran_at": cm.now().isoformat(), "result": res}
+    st["prelim"] = {
+        "data_version_id": ver,
+        "ran_at": cm.now().isoformat(),
+        "result": res,
+        "mapping_sig": mp.signature(session, e),
+    }
     h.settings = st
     cm.touch_status(h)
     cm.record(
@@ -269,6 +337,8 @@ def stored_preliminary(session: Session, e: AuditEngagement) -> dict[str, Any] |
         reasons.append("données comptables modifiées depuis l'analyse")
     if work_then != work_now:
         reasons.append(f"seuil de travail modifié ({work_then} → {work_now})")
+    if p.get("mapping_sig") and p["mapping_sig"] != mp.signature(session, e):
+        reasons.append("rattachement des comptes aux cycles modifié depuis l'analyse")
     return {
         **p["result"],
         "ran_at": p["ran_at"],
@@ -299,7 +369,7 @@ def compute_preliminary(
         if ids
         else []
     )
-    settings = {k: v for k, v in cm.settings(h).items() if k not in {"prelim", "dismissed_signals"}}
+    settings = {k: v for k, v in cm.settings(h).items() if k not in {"prelim", "prelim_previous", "dismissed_signals"}}
     key = (
         "prelim",
         *cache.data_key(session, e),
@@ -308,6 +378,7 @@ def compute_preliminary(
         json.dumps(e.planning or {}, sort_keys=True, default=str),
         str(svc.working_threshold(e)),
         tuple((c.key, c.status, tuple(c.prefixes)) for c in sc.cycles(session, e)),
+        mp.signature(session, e),
         tuple((a[0], a[1]) for a in ano),
     )
     return cache.cached(key, lambda: _compute_preliminary(session, e, variation_pct))  # type: ignore[no-any-return]
@@ -330,6 +401,16 @@ def _compute_preliminary(
     mapping = sc.account_mapping(session, e)
     threshold = svc.working_threshold(e)
     labels = {c.key: c.label for c in sc.cycles(session, e)}
+    fx = sc.foreign_currency(session, e)
+    if fx["excluded"]:
+        unavailable.append(
+            {
+                "analysis": "devises",
+                "reason": f"Lignes dans une autre devise que {e.currency} exclues (écritures : {fx['entries'] or 0} ; "
+                f"soldes : {fx['balances'] or 0} ; montants par devise : {fx['amounts']}). Analyses non couvertes : "
+                f"{' ; '.join(fx['affected'])}. {fx['note']}",
+            }
+        )
 
     def sig(
         kind: str,
@@ -338,14 +419,16 @@ def _compute_preliminary(
         f: dict[str, Any],
         sources: list[dict[str, str]],
         account: str | None = None,
+        level: str | None = None,
     ) -> None:
         if len(signals) < MAX_SIGNALS:
+            lv = level or _LEVEL_OF_KIND.get(kind, "analytical")
             signals.append(
                 {
                     "id": _sid(kind, cycle or "", account or ""),
                     "kind": kind,
-                    "level": _LEVEL_OF_KIND.get(kind, "analytical"),
-                    "level_label": SIGNAL_LEVELS[_LEVEL_OF_KIND.get(kind, "analytical")],
+                    "level": lv,
+                    "level_label": SIGNAL_LEVELS[lv],
                     "cycle_key": cycle,
                     "cycle_label": labels.get(cycle or ""),
                     "title": title,
@@ -493,7 +576,10 @@ def _compute_preliminary(
             elif (
                 r.exceptions_count > 0
                 and r.population
-                and (Decimal(r.exceptions_count) / Decimal(r.population) > NON_DISCRIMINATING_RATE)
+                and (
+                    Decimal(r.exceptions_count - _recurring_count(code, r.exceptions)) / Decimal(r.population)
+                    > NON_DISCRIMINATING_RATE
+                )
             ):
                 facts.setdefault("non_discriminating_tests", []).append(
                     {
@@ -504,11 +590,19 @@ def _compute_preliminary(
                     }
                 )
             elif r.exceptions_count > 0:
+                lvl, extra = classify_journal_test(code, r.exceptions)
+                meta_c = JOURNAL_CRITERIA.get(code, {})
                 sig(
                     "journal_test",
                     None,
                     f"{r.label} : {r.exceptions_count} exception(s)",
                     {
+                        **extra,
+                        "criteria": meta_c.get("criteria", ""),
+                        "evidence": [
+                            {k: x.get(k) for k in ("entry_id", "entry_date", "account_code", "amount", "description")}
+                            for x in r.exceptions[:5]
+                        ],
                         "test": code,
                         "label": r.label,
                         "exceptions": r.exceptions_count,
@@ -519,12 +613,36 @@ def _compute_preliminary(
                         "population_amount": r.population_amount,
                         "exception_amount": _exception_amount(r),
                         "limits": "Un test de dépistage retient des éléments à examiner : une exception n'est pas "
-                        "une irrégularité, et l'absence d'exception ne prouve rien.",
+                        "une irrégularité, et l'absence d'exception ne prouve rien. " + meta_c.get("limits", ""),
                         "threshold": str(threshold),
                     },
                     [{"type": "journal_test", "ref": code}],
                     code,
+                    level=lvl,
                 )
+                if code == "weekend_entries":  # pertinence qualitative sous le seuil : UNE observation agrégée, pas une liste
+                    low = e.trivial_threshold or (threshold * Decimal("0.05"))
+                    sub_thr = [x for x in eng.run_test(code, window, low, params).exceptions if Decimal(x["amount"]) < threshold]
+                    if sub_thr:
+                        sig(
+                            "journal_test",
+                            None,
+                            f"Écritures de week-end sous le seuil de travail : {len(sub_thr)} (observation)",
+                            {
+                                "test": "weekend_entries_low",
+                                "label": "Écritures de week-end sous le seuil de travail",
+                                "exceptions": len(sub_thr),
+                                "population": r.population,
+                                "exception_amount": str(sum((Decimal(x["amount"]) for x in sub_thr), ZERO)),
+                                "criteria": f"Écriture de week-end dont le montant est ≥ {low} (seuil d'anomalies insignifiantes) et < {threshold} (seuil de travail).",
+                                "evidence": [{k: x.get(k) for k in ("entry_id", "entry_date", "account_code", "amount", "description")} for x in sub_thr[:5]],
+                                "limits": "Pertinence qualitative sous le seuil de travail : une seule observation agrégée, jamais une liste d'alertes ; "
+                                "le caractère significatif reste à apprécier.",
+                            },
+                            [{"type": "journal_test", "ref": code}],
+                            "weekend_entries_low",
+                            level="descriptive",
+                        )
     except ConflictError as exc:
         unavailable.append({"analysis": "tests_ecritures", "reason": exc.message})
     # anomalies d'import ouvertes
@@ -669,7 +787,7 @@ def propose_risks(session: Session, e: AuditEngagement, prelim: dict[str, Any]) 
         for r in session.scalars(select(PlanRisk).where(PlanRisk.engagement_id == e.id))
         if r.signal_key
     } | set((cm.header(session, e).settings or {}).get("dismissed_signals", []))  # écartés par l'auditeur
-    sigs = prelim["signals"]
+    sigs = [x for x in prelim["signals"] if x.get("level") != "descriptive"]  # une observation descriptive ne devient pas un risque proposé
     out: list[dict[str, Any]] = []
     hyp = "À investiguer : la cause n'est pas connue et aucune conclusion n'est tirée (hypothèse non démontrée)."
     ic = "Évaluation du contrôle interne (non évalué à ce stade)"
@@ -896,8 +1014,63 @@ def risks(session: Session, e: AuditEngagement) -> list[PlanRisk]:
     )
 
 
-def detection_suggestion(ri: str, rc: str) -> dict[str, Any]:
+def current_grid(session: Session) -> tuple[int, dict[str, str]]:
+    """(version, grille) en vigueur : dernière version enregistrée, sinon la grille de base (version 0)."""
+    g = session.scalars(select(PlanRiskGrid).order_by(PlanRiskGrid.version.desc())).first()
+    return (g.version, dict(g.mapping)) if g else (0, dict(DETECTION_GRID))
+
+
+def grid_by_version(session: Session, version: int | None) -> dict[str, str]:
+    if not version:
+        return dict(DETECTION_GRID)
+    g = session.scalars(select(PlanRiskGrid).where(PlanRiskGrid.version == version)).first()
+    return dict(g.mapping) if g else dict(DETECTION_GRID)
+
+
+def grid_history(session: Session) -> dict[str, Any]:
+    """Grille en vigueur, historique des versions (justification, auteur, date) et missions concernées par version
+    (missions ayant au moins un risque validé évalué avec cette version)."""
+    rows = list(session.scalars(select(PlanRiskGrid).order_by(PlanRiskGrid.version)))
+    used: dict[int, dict[str, int]] = {}
+    for r in session.scalars(select(PlanRisk).where(PlanRisk.grid_version.is_not(None))):
+        used.setdefault(int(r.grid_version or 0), {}).setdefault(r.engagement_id, 0)
+        used[int(r.grid_version or 0)][r.engagement_id] += 1
+    titles = {e.id: e.title for e in session.scalars(select(AuditEngagement))}
+
+    def missions(v: int) -> list[dict[str, Any]]:
+        return [{"engagement_id": i, "title": titles.get(i, i), "validated_risks": n} for i, n in used.get(v, {}).items()]
+
+    cur_v, cur = current_grid(session)
+    return {
+        "current": {"version": cur_v, "mapping": cur},
+        "versions": [
+            {"version": 0, "mapping": DETECTION_GRID, "rationale": "Grille de base de FinPilot (choix de conception, à valider).", "author": "FinPilot", "created_at": None, "missions": missions(0)},
+            *[{"version": g.version, "mapping": g.mapping, "rationale": g.rationale, "author": g.author, "created_at": g.created_at.isoformat(), "missions": missions(g.version)} for g in rows],
+        ],
+        "rule": "Niveau combiné = le plus élevé entre risque inhérent (RI) et risque lié au contrôle (RC) ; la grille associe à ce "
+        "niveau le risque de non-détection (RND) acceptable. Qualitatif : aucune probabilité. Une nouvelle version n'altère "
+        "jamais les évaluations déjà validées.",
+    }
+
+
+def set_grid(session: Session, mapping: dict[str, str], rationale: str, author: str) -> dict[str, Any]:
+    if set(mapping) != set(RANK) or any(v not in RANK for v in mapping.values()):
+        raise ValidationFailure("La grille associe chacun des niveaux low / moderate / high à un niveau de RND.")
+    if not (RANK[mapping["low"]] >= RANK[mapping["moderate"]] >= RANK[mapping["high"]]):
+        raise ValidationFailure("Un risque combiné plus élevé ne peut pas autoriser un RND plus élevé (grille incohérente).")
+    why = cm.clean(rationale, "Justification", 10)
+    who = cm.clean(author, "Auteur")
+    cur_v, cur = current_grid(session)
+    if cur == mapping:
+        raise ValidationFailure("Cette grille est identique à la version en vigueur.")
+    session.add(PlanRiskGrid(version=cur_v + 1, mapping=dict(mapping), rationale=why, author=who))
+    session.commit()
+    return grid_history(session)
+
+
+def detection_suggestion(ri: str, rc: str, grid: dict[str, str] | None = None) -> dict[str, Any]:
     """Suggestion (non contraignante) du niveau acceptable de risque de non-détection."""
+    g = grid or DETECTION_GRID
     if ri not in RANK:
         return {
             "suggested": None,
@@ -906,14 +1079,14 @@ def detection_suggestion(ri: str, rc: str) -> dict[str, Any]:
         }
     if rc not in RANK:
         return {
-            "suggested": DETECTION_GRID[ri],
+            "suggested": g[ri],
             "provisional": True,
             "reason": "Risque lié au contrôle non évalué : suggestion provisoire fondée sur le seul risque "
             "inhérent (l'efficacité des contrôles n'est pas présumée).",
         }
     combined = max(ri, rc, key=lambda x: RANK[x])
     return {
-        "suggested": DETECTION_GRID[combined],
+        "suggested": g[combined],
         "provisional": False,
         "reason": "Grille explicite : niveau le plus élevé entre risque inhérent et risque lié au contrôle.",
     }
@@ -928,7 +1101,12 @@ def out(session: Session, r: PlanRisk, cur_ver: str | None) -> dict[str, Any]:
         ).first()
         is not None
     )
-    det = detection_suggestion(r.inherent_level, r.control_level)
+    # un risque VALIDÉ garde la grille appliquée à sa validation (jamais modifié rétroactivement)
+    if r.status == "validated" and r.grid_version is not None:
+        gv, grid = r.grid_version, grid_by_version(session, r.grid_version)
+    else:
+        gv, grid = current_grid(session)
+    det = {**detection_suggestion(r.inherent_level, r.control_level, grid), "grid_version": gv}
     return {
         "id": r.id,
         "cycle_key": r.cycle_key,
@@ -960,6 +1138,7 @@ def out(session: Session, r: PlanRisk, cur_ver: str | None) -> dict[str, Any]:
         "decided_by": r.decided_by,
         "stale": bool(r.data_version_id and cur_ver and r.data_version_id != cur_ver),
         "relation_note": RELATION_NOTE,
+        "lineage": r.lineage or {},
     }
 
 
@@ -1106,9 +1285,13 @@ def decide(
     session: Session, e: AuditEngagement, rid: str, status: str, author: str, comment: str | None = None
 ) -> PlanRisk:
     h = cm.ensure_editable(session, e)
-    if status not in {"validated", "rejected", "proposed"}:
+    if status not in {"validated", "rejected", "proposed", "provisional"}:
         raise ValidationFailure("Décision inconnue.")
     r: PlanRisk = cm.get_row(session, PlanRisk, rid, e, "Risque")
+    if status == "provisional" and (r.inherent_level == "not_assessed" or len((comment or "").strip()) < 10):
+        raise ValidationFailure(
+            "Une évaluation provisoire exige un risque inhérent évalué et une justification documentée (10 caractères au moins)."
+        )
     if status == "validated":
         if r.inherent_level == "not_assessed" or len((r.rationale or "").strip()) < 10:
             raise ConflictError(
@@ -1120,6 +1303,8 @@ def decide(
     if status == "rejected" and len((comment or "").strip()) < 5:
         raise ValidationFailure("Un rejet doit être motivé.")
     old = {"status": r.status}
+    if status == "validated":
+        r.grid_version = current_grid(session)[0]
     r.status = status
     r.decided_by = cm.clean(author, "Auteur") if status != "proposed" else None
     r.decided_at = cm.now() if status != "proposed" else None
@@ -1129,6 +1314,39 @@ def decide(
     )
     session.commit()
     return r
+
+
+def bulk_decide(
+    session: Session,
+    e: AuditEngagement,
+    ids: list[str],
+    status: str,
+    author: str,
+    comment: str,
+    inherent_level: str | None = None,
+) -> dict[str, Any]:
+    """Décision groupée EXPLICITE sur des propositions de risques (jamais automatique, jamais « validé ») :
+    - « rejected » : rejet motivé ; - « provisional » : évaluation provisoire documentée (niveau inhérent commun et
+    justification), à confirmer ou à laisser provisoire. Chaque risque garde sa trace individuelle."""
+    cm.ensure_editable(session, e)
+    why = cm.clean(comment, "Justification", 10)
+    if status not in {"rejected", "provisional"}:
+        raise ValidationFailure("Une décision groupée est un rejet motivé ou une évaluation provisoire documentée.")
+    if status == "provisional":
+        if inherent_level is None or inherent_level == "not_assessed":
+            raise ValidationFailure("Évaluation provisoire groupée : choisissez un niveau de risque inhérent.")
+        cm.level_ok(inherent_level)
+    done: list[str] = []
+    for rid in dict.fromkeys(ids):
+        r: PlanRisk = cm.get_row(session, PlanRisk, rid, e, "Risque")
+        if r.status not in {"proposed", "provisional"}:
+            continue
+        if status == "provisional":
+            r.inherent_level = inherent_level or r.inherent_level
+            r.rationale = (r.rationale + " | " if r.rationale else "") + f"Évaluation provisoire groupée : {why}"
+        decide(session, e, rid, status, author, why)
+        done.append(rid)
+    return {"done": done, "status": status}
 
 
 def set_significant(
@@ -1216,8 +1434,30 @@ def materiality_view(session: Session, e: AuditEngagement) -> dict[str, Any]:
     h = cm.header(session, e)
     plan = (e.planning or {}).get("materiality")
     bm = work.benchmarks(session, e.organization_id, e)
+    base_changed: dict[str, Any] | None = None
+    if plan and plan.get("benchmark") in bm and plan["benchmark"] != "manual":
+        cur_val = bm[plan["benchmark"]].get("value")
+        stored = plan.get("benchmark_value")
+        if stored is not None and cur_val != stored:
+            try:
+                delta = (
+                    str(((Decimal(cur_val) - Decimal(stored)) / Decimal(stored) * 100).quantize(Decimal("0.01")))
+                    if cur_val is not None and Decimal(stored) != 0
+                    else None
+                )
+            except Exception:  # noqa: BLE001
+                delta = None
+            base_changed = {
+                "stored": stored,
+                "current": cur_val,
+                "delta_pct": delta,
+                "reason": None if cur_val is not None else bm[plan["benchmark"]].get("reason"),
+                "note": "Le repère a changé depuis la décision : les seuils ne sont PAS recalculés automatiquement ; "
+                "le professionnel confirme ou ajuste.",
+            }
     return {
         "defined": plan is not None,
+        "base_changed": base_changed,
         "plan": plan,
         "benchmarks": bm,
         "specific": (h.settings or {}).get("specific_thresholds", []),

@@ -29,7 +29,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "variation_threshold_pct": "20",  # réglage de travail, non normatif : à contextualiser (voir par cycle)
     "variation_threshold_by_cycle": {},
     "importance_weight_pct": "5",
-    "review_hours_ratio": "0.15",  # hypothèse de travail : part des heures d'une tâche consacrée à sa revue
+    "review_hours_ratio": "0.15",
+    # Règles d'affectation CONFIGURABLES (hypothèses de travail, soumises à validation professionnelle) :
+    # « forbid » : jamais en dessous du niveau minimal ; « with_supervision » : autorisé si le travail est supervisé.
+    "assignment_rules": {"below_min_experience": "forbid"},
+    "min_experience_by_template": {},  # surcharge {clé de modèle: niveau}  # hypothèse de travail : part des heures d'une tâche consacrée à sa revue
 }
 
 
@@ -44,6 +48,14 @@ def fmt_pct(v: Decimal | str) -> str:
 
 def now() -> datetime:
     return datetime.now(UTC)
+
+
+def fold(text: str | None) -> str:
+    """Texte comparable : sans accent, sans casse, espaces normalisés (recherche par numéro ou libellé)."""
+    import unicodedata
+
+    t = unicodedata.normalize("NFKD", text or "")
+    return " ".join("".join(ch for ch in t if not unicodedata.combining(ch)).casefold().split())
 
 
 def clean(value: str | None, field: str = "Champ", min_len: int = 1) -> str:

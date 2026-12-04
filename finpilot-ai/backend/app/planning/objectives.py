@@ -15,6 +15,7 @@ from app.persistence.planning_models import PlanObjective, PlanRisk, PlanTask
 from app.planning import common as cm
 from app.planning import library as lib
 from app.planning import scope as sc
+from app.planning import tasks as tk
 
 
 def objectives(session: Session, e: AuditEngagement) -> list[PlanObjective]:
@@ -325,7 +326,19 @@ def coverage(session: Session, e: AuditEngagement) -> dict[str, Any]:
                     "objective",
                     o.id,
                 )
-        if tasks and not any(o.id in (t.objective_ids or []) for t in tasks):
+        linked = [t for t in tasks if o.id in (t.objective_ids or [])]
+        if linked and o.coverage_status == "auto":
+            gaps, unverifiable = tk.assertion_gaps(list(o.assertions or []), linked)
+            if gaps:
+                add(
+                    "objective_assertion_uncovered",
+                    "warning",
+                    f"Assertion(s) non traitée(s) par les travaux liés ({', '.join(lib.ASSERTIONS[a] for a in gaps)}) : "
+                    f"{o.title}. Ajoutez un travail ou documentez une décision de couverture.",
+                    "objective",
+                    o.id,
+                )
+        if tasks and not linked:
             if o.coverage_status in {"not_applicable", "provisional"}:
                 add(
                     "objective_coverage_documented",

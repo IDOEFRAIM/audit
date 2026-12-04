@@ -1,0 +1,66 @@
+{
+ "dossier": "commercial",
+ "accounts": 20,
+ "mapping_errors": {},
+ "unrecognised": [],
+ "planted": [
+  "duplicate_lines",
+  "period_end",
+  "sequence_gaps",
+  "unusual_balance:521000",
+  "variation:471000",
+  "weekend_entries"
+ ],
+ "detected_planted": [
+  "duplicate_lines",
+  "period_end",
+  "sequence_gaps",
+  "unusual_balance:521000",
+  "variation:471000"
+ ],
+ "missed": [
+  "weekend_entries"
+ ],
+ "signals": 18,
+ "strong_signals": [
+  "duplicate_lines",
+  "period_end",
+  "sequence_gaps"
+ ],
+ "unavailable": [],
+ "all_signals": [
+  "duplicate_lines",
+  "near_threshold",
+  "period_end",
+  "round_amounts",
+  "sequence_gaps",
+  "unusual_balance:401000",
+  "unusual_balance:521000",
+  "variation:121000",
+  "variation:284100",
+  "variation:311000",
+  "variation:401000",
+  "variation:411000",
+  "variation:441000",
+  "variation:471000",
+  "variation:521000",
+  "variation:603000"
+ ],
+ "objectives": 33,
+ "coverage_totals": {
+  "covered": 6,
+  "shared": 27,
+  "partial": 0,
+  "not_applicable": 0,
+  "provisional": 0,
+  "uncovered": 0,
+  "no_program": 0
+ },
+ "tasks": 26,
+ "schedule_feasible": true,
+ "schedule_reasons": [],
+ "alloc_unresolved": 0,
+ "validation_blockers": [],
+ "pdf_bytes": 25884,
+ "xlsx_bytes": 27817
+}

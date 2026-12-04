@@ -209,6 +209,8 @@ def benchmarks(session: Session, org_id: str, e: AuditEngagement) -> dict[str, d
             "reason": None if val > 0 else "Valeur nulle ou négative : repère inutilisable.",
             "source": origin,
         }
+        if key == "result":  # la valeur absolue ne doit pas masquer le sens du résultat
+            out[key]["result_sign"] = "déficit" if rev - exp < 0 else ("bénéfice" if rev - exp > 0 else "nul")
     org = get_org(session, org_id)
     cls = (
         BalanceClassification.model_validate(org.balance_classification)

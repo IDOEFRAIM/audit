@@ -13,11 +13,13 @@ from typing import Any
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.format import fmt_decimal
 from app.imports.service import get_org
 from app.persistence.models import AuditEngagement
+from app.persistence.planning_models import PlanVersion
 from app.planning import common as cm
 from app.planning import library as lib
 from app.planning import lifecycle as lc
@@ -45,6 +47,12 @@ def safe_cell(v: Any) -> str:
     """Neutralise l'injection de formules dans un export tableur."""
     s = "" if v is None else str(v)
     return "'" + s if s[:1] in {"=", "+", "-", "@", "\t", "\r"} else s
+
+
+ASSERT_ABBR = {
+    "existence": "Exist.", "occurrence": "Réal.", "completeness": "Exh.", "accuracy": "Exact.", "valuation": "Éval.",
+    "rights_obligations": "Droits", "cutoff": "Sép.", "classification": "Class.", "presentation": "Prés.",
+}  # légende : X = au moins un objectif retenu sur l'assertion
 
 
 def _t(text: str, style: str = "body") -> Block:
@@ -130,7 +138,7 @@ def sections(session: Session, e: AuditEngagement) -> list[tuple[str, list[Block
         [
             c["label"],
             c["status_label"],
-            (c["justification"] or "—")[:200],
+            (c["justification"] or "—"),
             c["decided_by"] or "—",
             c["exclusion_validated_by"] or "—",
         ]
@@ -182,15 +190,16 @@ def sections(session: Session, e: AuditEngagement) -> list[tuple[str, list[Block
             "7. Assertions concernées (matrice cycles–assertions)",
             [
                 _tbl(
-                    ["Cycle", *[a["label"][:11] for a in mx["assertions"]]],
+                    ["Cycle", *[ASSERT_ABBR.get(a["key"], a["label"]) for a in mx["assertions"]]],
                     [
-                        [r["label"][:30], *["●" if r["cells"][a["key"]] else "" for a in mx["assertions"]]]
+                        [r["label"], *["X" if r["cells"][a["key"]] else "" for a in mx["assertions"]]]
                         for r in mx["rows"]
                     ],
                     [34, *[15] * len(mx["assertions"])],
                 )
                 if mx["rows"]
-                else _t("Aucun cycle inclus.")
+                else _t("Aucun cycle inclus."),
+                _t("X : assertion retenue dans au moins un objectif du cycle.", "small"),
             ],
         )
     )
@@ -215,7 +224,7 @@ def sections(session: Session, e: AuditEngagement) -> list[tuple[str, list[Block
                         s.get("cycle_label") or "global",
                         ", ".join(x.get("ref", "") for x in s["sources"][:2]),
                     ]
-                    for s in stored["signals"][:40]
+                    for s in stored["signals"]
                 ],
                 [96, 36, 38],
             )
@@ -284,7 +293,7 @@ def sections(session: Session, e: AuditEngagement) -> list[tuple[str, list[Block
                     [
                         [
                             clabel.get(x["cycle_key"] or "", "Niveau états financiers"),
-                            x["title"][:90],
+                            x["title"],
                             lib.LEVELS[x["inherent_level"]],
                             lib.LEVELS[x["control_level"]]
                             + (" (provisoire)" if x["control_provisional"] else ""),
@@ -302,6 +311,31 @@ def sections(session: Session, e: AuditEngagement) -> list[tuple[str, list[Block
             ],
         )
     )
+    open_risks = [r for r in rk.risks(session, e) if r.status in {"proposed", "provisional"}]
+    out.append(
+        (
+            "10 bis. Risques non définitivement retenus",
+            [
+                _t(
+                    "Propositions restant à examiner (« proposé ») et évaluations provisoires documentées (« provisoire ») : "
+                    "ces éléments ne sont PAS des risques retenus ; ils figurent ici pour que rien ne soit ignoré silencieusement.",
+                    "small",
+                ),
+                _tbl(
+                    ["Cycle", "Risque", "Statut", "RI", "Justification"],
+                    [
+                        [clabel.get(r.cycle_key or "", "États financiers"), r.title,
+                         "À examiner" if r.status == "proposed" else "Provisoire", lib.LEVELS.get(r.inherent_level, r.inherent_level),
+                         r.rationale or "—"]
+                        for r in open_risks
+                    ],
+                    [30, 56, 20, 16, 48],
+                )
+                if open_risks
+                else _t("Aucune : toutes les propositions ont été retenues ou rejetées avec motif."),
+            ],
+        )
+    )
     out.append(
         (
             "11. Réponses d'audit envisagées",
@@ -310,10 +344,10 @@ def sections(session: Session, e: AuditEngagement) -> list[tuple[str, list[Block
                     ["Risque", "Fait observé", "Hypothèse (non démontrée)", "Réponse envisagée"],
                     [
                         [
-                            x["title"][:60],
-                            (x["fact"] or "—")[:160],
-                            (x["hypothesis"] or "—")[:120],
-                            (x["response"] or "—")[:160],
+                            x["title"],
+                            (x["fact"] or "—"),
+                            (x["hypothesis"] or "—"),
+                            (x["response"] or "—"),
                         ]
                         for x in rows
                     ],
@@ -337,7 +371,7 @@ def sections(session: Session, e: AuditEngagement) -> list[tuple[str, list[Block
                     ["Tâche", "Cycle", "Heures", "Base", "Responsable", "Réviseur"],
                     [
                         [
-                            t.title[:70],
+                            t.title,
                             ", ".join(clabel.get(k, k) for k in t.cycle_keys) or "transversal",
                             format(t.hours.normalize(), "f") if t.hours is not None else "—",
                             t.hours_basis,
@@ -362,7 +396,7 @@ def sections(session: Session, e: AuditEngagement) -> list[tuple[str, list[Block
                     ["Tâche", "Début", "Fin", "Après (dépendances)"],
                     [
                         [
-                            t.title[:70],
+                            t.title,
                             str(t.start_date or "—"),
                             str(t.end_date or "—"),
                             _deps(tasks, t),
@@ -463,6 +497,17 @@ def sections(session: Session, e: AuditEngagement) -> list[tuple[str, list[Block
             [
                 *[_t("• " + m) for m in miss["missing"]],
                 *[_t("• " + m) for m in miss["limits"]],
+                *(
+                    [
+                        _t(
+                            f"• DEVISES : données hors {e.currency} exclues de toutes les analyses — montants par devise "
+                            f"{fx_['amounts']} ; analyses non couvertes : {' ; '.join(fx_['affected'])}. "
+                            + (f"Décision documentée par {fx_['decision']['by']} : {fx_['decision']['note']}" if fx_["decision"] else "Aucune décision documentée.")
+                        )
+                    ]
+                    if (fx_ := sc.foreign_currency(session, e))["excluded"]
+                    else []
+                ),
                 _t(lib.LIBRARY_NOTE, "small"),
             ],
         )
@@ -485,7 +530,7 @@ def sections(session: Session, e: AuditEngagement) -> list[tuple[str, list[Block
                             x.created_at.strftime("%d/%m/%Y %H:%M"),
                             x.action,
                             x.author,
-                            (x.justification or "—")[:140],
+                            (x.justification or "—"),
                         ]
                         for x in evs
                     ],
@@ -502,7 +547,7 @@ def sections(session: Session, e: AuditEngagement) -> list[tuple[str, list[Block
 
 def _deps(tasks: list[Any], t: Any) -> str:
     by = {x.id: x.title for x in tasks}
-    names = [by[d][:28] for d in t.depends_on if d in by]
+    names = [by[d] for d in t.depends_on if d in by]
     return ("; ".join(names[:2]) + (f" (+{len(names) - 2})" if len(names) > 2 else "")) if names else "—"
 
 
@@ -531,6 +576,9 @@ def render(session: Session, org_id: str, e: AuditEngagement) -> bytes:
         author="FinPilot AI",
     )
     state = state_label(h.status)
+    last_ver = session.scalars(select(PlanVersion).where(PlanVersion.engagement_id == e.id).order_by(PlanVersion.number.desc())).first()
+    if h.status == "validated" and last_ver is not None and (last_ver.snapshot or {}).get("preliminary"):
+        state += " — PRÉLIMINAIRE (éléments ouverts, voir 10 bis)"
     cur = cm.current_version_id(session, e)
     from app.versioning import service as versions
 

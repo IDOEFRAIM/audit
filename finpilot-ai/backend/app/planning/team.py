@@ -44,6 +44,7 @@ def auditor_out(a: PlanAuditor) -> dict[str, Any]:
         "function": a.function,
         "experience": a.experience,
         "skills": a.skills,
+        "verified_skills": a.verified_skills,
         "specialisations": a.specialisations,
         "hours_per_day": None if a.hours_per_day is None else str(a.hours_per_day),
         "weekdays": a.weekdays,
@@ -53,6 +54,16 @@ def auditor_out(a: PlanAuditor) -> dict[str, Any]:
         "active": a.active,
         "profile_incomplete": not a.skills or a.experience == "unknown",
     }
+
+
+def _verified(skills: list[str], verified: list[str]) -> list[str]:
+    """Une compétence vérifiée est forcément déclarée (sous-ensemble)."""
+    have = {s.strip().lower() for s in skills if s.strip()}
+    out = [s.strip().lower() for s in verified if s.strip()]
+    bad = [s for s in out if s not in have]
+    if bad:
+        raise ValidationFailure("Compétence vérifiée non déclarée : " + ", ".join(bad) + ".")
+    return out
 
 
 def create_auditor(session: Session, **f: Any) -> PlanAuditor:
@@ -65,6 +76,7 @@ def create_auditor(session: Session, **f: Any) -> PlanAuditor:
         function=f.get("function"),
         experience=exp,
         skills=[s.strip().lower() for s in f.get("skills", []) if s.strip()],
+        verified_skills=_verified(f.get("skills", []), f.get("verified_skills", [])),
         specialisations=f.get("specialisations", []),
         hours_per_day=Decimal(str(hpd)) if hpd is not None else None,
         weekdays=f.get("weekdays"),
@@ -97,6 +109,9 @@ def update_auditor(session: Session, aid: str, **f: Any) -> PlanAuditor:
         a.experience = f["experience"]
     if f.get("skills") is not None:
         a.skills = [s.strip().lower() for s in f["skills"] if s.strip()]
+        a.verified_skills = [s for s in (a.verified_skills or []) if s in a.skills]
+    if f.get("verified_skills") is not None:
+        a.verified_skills = _verified(a.skills, f["verified_skills"])
     if "hours_per_day" in f:
         a.hours_per_day = None if f["hours_per_day"] is None else Decimal(str(f["hours_per_day"]))
     for u in a.unavailability or []:
@@ -141,6 +156,7 @@ def member_out(session: Session, m: PlanMember, e: AuditEngagement) -> dict[str,
         "role_label": lib.ROLES.get(m.role, m.role),
         "experience": a.experience,
         "skills": a.skills,
+        "verified_skills": a.verified_skills,
         "cycle_keys": m.cycle_keys,
         "independence_declared": m.independence_declared_by is not None,
         "independence_declared_by": m.independence_declared_by,
@@ -257,6 +273,87 @@ def _task_window(t: PlanTask) -> tuple[date, date] | None:
     return (t.start_date, t.end_date) if t.start_date and t.end_date else None
 
 
+def skill_state(a: PlanAuditor, skill: str) -> str:
+    """verified (vérifiée) > declared (déclarée) > unknown (inconnue : jamais présumée acquise)."""
+    s = skill.strip().lower()
+    if s in (a.verified_skills or []):
+        return "verified"
+    return "declared" if s in (a.skills or []) else "unknown"
+
+
+def eligibility(
+    a: PlanAuditor, t: PlanTask, rules: dict[str, Any]
+) -> tuple[bool, bool, list[str]]:
+    """Éligibilité AUTOMATIQUE (propositions) d'une personne pour un travail : (éligible, sous supervision, motifs).
+    - compétence OBLIGATOIRE inconnue = jamais satisfaite (la compétence souhaitable n'est qu'une préférence) ;
+    - niveau d'expérience minimal : « forbid » exclut ; « with_supervision » autorise si le travail est supervisé
+      (revue requise). Une expérience inconnue n'est jamais présumée suffisante. Règles configurables (dossier)."""
+    why: list[str] = []
+    unmet = [s for s in (t.required_skills or []) if skill_state(a, s) == "unknown"]
+    if unmet:
+        why.append(f"{a.name} : compétence obligatoire non établie ({', '.join(unmet)}) ; une compétence inconnue n'est jamais présumée.")
+    supervised = False
+    if t.min_experience and lib.EXPERIENCE_RANK.get(a.experience, 0) < lib.EXPERIENCE_RANK.get(t.min_experience, 0):
+        mode = (rules or {}).get("below_min_experience", "forbid")
+        if mode == "with_supervision" and t.review_required:
+            supervised = True
+        else:
+            why.append(
+                f"{a.name} : expérience « {a.experience} » inférieure au niveau minimal « {t.min_experience} » du travail"
+                + (" (supervision exigée par la règle, revue non requise sur ce travail)." if mode == "with_supervision" else " (règle : interdit).")
+            )
+    return (not why), supervised, why
+
+
+def plan_window(rows: list[PlanTask], e: AuditEngagement, deadline: date | None) -> tuple[date, date] | None:
+    """Période de référence de la capacité prévisionnelle : du début des travaux (ou de la clôture) à l'échéance de la
+    mission. None si aucune échéance : la capacité n'est alors pas évaluable (dit, jamais présumée)."""
+    if deadline is None:
+        return None
+    starts = [t.start_date for t in rows if t.start_date]
+    start = min([e.date_to, *starts]) if starts else e.date_to
+    return (start, deadline) if deadline >= start else None
+
+
+def capacity_view(session: Session, e: AuditEngagement, owners: dict[str, str | None] | None = None) -> dict[str, Any]:
+    """Charge totale estimée (réalisation + revue) comparée à la capacité disponible sur la période, par personne, même
+    sans calendrier détaillé. Autres missions non connues : seules les indisponibilités déclarées réduisent la capacité."""
+    rows = tk.tasks(session, e, False)
+    h = cm.header(session, e)
+    cal = tk.calendar(session, e)
+    ratio = tk.review_ratio(h)
+    win = plan_window(rows, e, h.deadline)
+    out: list[dict[str, Any]] = []
+    for m in members(session, e):
+        a = session.get(PlanAuditor, m.auditor_id)
+        if a is None:
+            continue
+        own = {t.id: (owners[t.id] if owners and t.id in owners else t.owner_id) for t in rows}
+        exec_h = sum((t.hours or Decimal(0) for t in rows if own.get(t.id) == a.id), Decimal(0))
+        rev_h = sum((((t.hours or Decimal(0)) * ratio) for t in rows if t.reviewer_id == a.id and t.review_required), Decimal(0))
+        cap = sch.capacity(win[0], win[1], cal, tk.person_of(a)) if win else None
+        out.append(
+            {
+                "auditor_id": a.id,
+                "name": a.name,
+                "exec_hours": str(exec_h),
+                "review_hours": str(rev_h.quantize(Decimal("0.01"))),
+                "total_hours": str((exec_h + rev_h).quantize(Decimal("0.01"))),
+                "capacity_hours": None if cap is None else str(cap),
+                "margin_hours": None if cap is None else str((cap - exec_h - rev_h).quantize(Decimal("0.01"))),
+                "over_capacity": cap is not None and exec_h + rev_h > cap,
+            }
+        )
+    return {
+        "window": None if win is None else [win[0].isoformat(), win[1].isoformat()],
+        "people": out,
+        "note": "Capacité prévisionnelle : jours travaillés de la période moins les indisponibilités déclarées ; les autres "
+        "missions ne sont pas connues. Une allocation prévisionnelle n'est pas une faisabilité calendaire confirmée."
+        if win
+        else "Aucune échéance de mission : capacité non évaluable (non présumée).",
+    }
+
+
 def check_assignment(
     session: Session, e: AuditEngagement, t: PlanTask, auditor_id: str, role: str = "owner"
 ) -> list[dict[str, str]]:
@@ -334,6 +431,16 @@ def check_assignment(
                         "message": f"{a.name} : compétence(s) non déclarée(s) : {', '.join(missing)}.",
                     }
                 )
+    if role == "owner":
+        rules = cm.settings(cm.header(session, e)).get("assignment_rules", {})
+        _ok, _sup, why = eligibility(a, t, rules)
+        for w in why:
+            if "expérience" in w:
+                out_.append({"severity": "warning", "code": "experience_below_min", "message": w})
+        miss_d = [s for s in (t.desirable_skills or []) if skill_state(a, s) == "unknown"]
+        if miss_d:
+            out_.append({"severity": "warning", "code": "desirable_missing",
+                         "message": f"{a.name} : compétence(s) souhaitable(s) non établie(s) : {', '.join(miss_d)}."})
     if mem.independence_declared_by is None:
         out_.append(
             {
@@ -473,12 +580,15 @@ def propose_allocation(session: Session, e: AuditEngagement) -> dict[str, Any]:
     mems = {m.auditor_id: m for m in members(session, e)}
     auds = {i: session.get(PlanAuditor, i) for i in mems}
     owners: dict[str, str | None] = {t.id: t.owner_id for t in rows}
+    rules = cm.settings(h).get("assignment_rules", {})
+    ratio = tk.review_ratio(h)
+    win = plan_window(rows, e, h.deadline)
     prio = {"high": 0, "medium": 1, "low": 2}
     todo = sorted([t for t in rows if not t.owner_id], key=lambda t: (prio.get(t.priority, 1), t.title))
     proposals: list[dict[str, Any]] = []
     unresolved: list[dict[str, Any]] = []
     for t in todo:
-        cands: list[tuple[tuple[int, int, Decimal], str, list[str]]] = []
+        cands: list[tuple[tuple[int, int, int, int, Decimal], str, list[str], bool]] = []
         reasons_rejected: list[str] = []
         for aid, a in auds.items():
             if a is None:
@@ -488,6 +598,20 @@ def propose_allocation(session: Session, e: AuditEngagement) -> dict[str, Any]:
             if blocking:
                 reasons_rejected.append(blocking[0]["message"])
                 continue
+            ok_auto, supervised, why_not = eligibility(a, t, rules)
+            if not ok_auto:
+                reasons_rejected.extend(why_not)
+                continue
+            if win is not None:  # capacité prévisionnelle (tâches éventuellement non datées)
+                cap = sch.capacity(win[0], win[1], cal, tk.person_of(a))
+                mine = sum((x.hours or Decimal(0) for x in rows if owners.get(x.id) == aid), Decimal(0))
+                rev = sum((((x.hours or Decimal(0)) * ratio) for x in rows if x.reviewer_id == aid and x.review_required), Decimal(0))
+                if mine + rev + (t.hours or Decimal(0)) > cap:
+                    reasons_rejected.append(
+                        f"{a.name} : capacité prévisionnelle insuffisante ({mine + rev + (t.hours or Decimal(0))} h demandées, "
+                        f"{cap} h disponibles du {win[0]} au {win[1]})."
+                    )
+                    continue
             sim = dict(owners)
             sim[t.id] = aid
             res = sch.check_schedule(tk.items_of(rows, sim), cal, people, h.deadline, e.date_from)
@@ -498,7 +622,9 @@ def propose_allocation(session: Session, e: AuditEngagement) -> dict[str, Any]:
             exp = lib.EXPERIENCE_RANK.get(a.experience, 0)
             load = sum((x.hours or Decimal(0) for x in rows if owners.get(x.id) == aid), Decimal(0))
             # préférences : plus de compétences, plus d'expérience (tâches prioritaires), moins de charge
-            pref = (skill_hits, exp if t.priority == "high" else 0, -load)
+            desirable = len([s for s in (t.desirable_skills or []) if skill_state(a, s) != "unknown"])
+            verified = len([s for s in t.required_skills if skill_state(a, s) == "verified"])
+            pref = (skill_hits, verified, desirable, exp if t.priority == "high" else 0, -load)
             why = []
             if t.required_skills:
                 why.append(
@@ -513,7 +639,9 @@ def propose_allocation(session: Session, e: AuditEngagement) -> dict[str, Any]:
                     "avertissements : "
                     + "; ".join(i["message"] for i in issues if i["severity"] == "warning")
                 )
-            cands.append((pref, aid, why))
+            if supervised:
+                why.append("sous supervision (règle configurée : expérience inférieure au minimum du travail)")
+            cands.append((pref, aid, why, supervised))
         if not cands:
             unresolved.append(
                 {
@@ -534,14 +662,20 @@ def propose_allocation(session: Session, e: AuditEngagement) -> dict[str, Any]:
                 "owner_id": best[1],
                 "owner_name": names.get(best[1], ""),
                 "why": best[2],
+                "supervised": best[3],
+                "min_experience": t.min_experience,
+                "feasibility": "calendar_confirmed" if (t.start_date and t.end_date) else "forecast",
                 "alternatives": [names[c[1]] for c in cands[1:3] if c[1] in names],
             }
         )
     return {
         "proposals": proposals,
         "unresolved": unresolved,
-        "note": "Proposition à valider par le chef de mission ; les compétences non renseignées ne sont pas "
-        "présumées. " + INDEPENDENCE_NOTE,
+        "capacity": capacity_view(session, e, owners),
+        "rules": rules,
+        "note": "Proposition à valider par le chef de mission. Allocation PRÉVISIONNELLE (capacité de la période) tant "
+        "que les travaux ne sont pas datés ; la faisabilité calendaire n'est confirmée qu'après le calendrier. "
+        "Compétences obligatoires inconnues : jamais présumées. " + INDEPENDENCE_NOTE,
     }
 
 

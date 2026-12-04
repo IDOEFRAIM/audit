@@ -270,6 +270,7 @@ def check_schedule(
                     f"{worst} pour {cap_day} h disponibles ({len(over)} jour(s) concerné(s)).",
                     pid,
                 )
+                | {"from": min(over).isoformat(), "to": max(over).isoformat()}
             )
         total = planned_hours.get(pid, ZERO)
         avail = None
@@ -331,13 +332,17 @@ def propose_dates(
     order: list[Item] = []
     placed: set[str] = set()
     pending = list(live)
+    # priorité : tâches au démarrage le plus tardif possible (chemin critique) en premier ; à égalité, dates puis titre.
+    # Règle classique d'ordonnancement sous contrainte de ressources, déterministe.
+    cp = critical_path(live, cal, people)
+    latest = {r["id"]: r["latest_start"] for r in cp["tasks"]} if cp.get("feasible") else {}  # type: ignore[attr-defined]
     while pending:
         ready = [
             i for i in pending if all(d in placed or d not in {x.id for x in live} for d in i.depends_on)
         ]
         if not ready:
             return {"feasible": False, "proposals": [], "reasons": ["Dépendances non résolubles."]}
-        ready.sort(key=lambda i: (i.start or date.max, i.title, i.id))
+        ready.sort(key=lambda i: (latest.get(i.id, 0), i.start or date.max, i.title, i.id))
         nxt = ready[0]
         order.append(nxt)
         placed.add(nxt.id)
@@ -370,19 +375,34 @@ def propose_dates(
                 begin = max(begin, end_of[dep] + timedelta(days=1))
         if it.owner and it.owner in free_from:
             begin = max(begin, free_from[it.owner])
-        first = next_work(begin, per)
+        need = max(1, ceil((it.hours or ZERO) / cap))
+        first: date | None = None
+        last = begin
+        for _attempt in range(200):
+            # la tâche occupe une fenêtre CONTIGUË : si une absence du responsable tombe dans la fenêtre, on repart
+            # après l'absence (cohérent avec le contrôle `owner_unavailable` du calendrier)
+            first = next_work(begin, per)
+            if first is None:
+                break
+            d, count, last, restart = first, 0, first, None
+            while count < need and (d - first).days <= 800:
+                if is_working(d, cal, per):
+                    count += 1
+                    last = d
+                elif per and any(x <= d <= y for x, y in per.unavailable) and d.weekday() in (
+                    per.working_days if per.working_days is not None else cal.working_days
+                ) and d not in cal.holidays:
+                    restart = d + timedelta(days=1)
+                    break
+                d += timedelta(days=1)
+            if restart is None:
+                break
+            begin = restart
+        else:
+            first = None
         if first is None:
             reasons.append(f"Aucun jour disponible pour « {it.title} ».")
             continue
-        need = max(1, ceil((it.hours or ZERO) / cap))
-        d, count, last = first, 0, first
-        while count < need:
-            if is_working(d, cal, per):
-                count += 1
-                last = d
-            d += timedelta(days=1)
-            if (d - first).days > 800:
-                break
         end_of[it.id] = last
         if it.owner:
             free_from[it.owner] = last + timedelta(days=1)
@@ -402,4 +422,80 @@ def propose_dates(
         "proposals": out,
         "reasons": reasons,
         "note": "Dates proposées à titre indicatif ; les tâches validées ne sont jamais déplacées d'office.",
+    }
+
+
+def _duration(i: Item, cal: Calendar, people: dict[str, Person]) -> int:
+    per = people.get(i.owner) if i.owner else None
+    if i.hours is not None and i.hours > 0:
+        return max(1, ceil(i.hours / daily_capacity(cal, per)))
+    if i.start and i.end:
+        return max(1, len(working_days(i.start, i.end, cal, per)))
+    return 1
+
+
+def critical_path(items: list[Item], cal: Calendar, people: dict[str, Person]) -> dict[str, object]:
+    """Chemin critique fondé UNIQUEMENT sur les dépendances et les durées (jours travaillés), sans contrainte de
+    ressource ni date fixe. Marge totale = latest start − earliest start. Les écarts entre ce calendrier idéal et les
+    dates réelles (ressources, dates fixées) sont exposés séparément (`delay_days`). Retourne une explication, jamais un
+    résultat approximatif, si les données ne permettent pas le calcul (dépendance circulaire)."""
+    live = [i for i in items if not i.cancelled]
+    cyc = find_cycle(live)
+    if cyc:
+        return {"feasible": False, "reason": "Dépendance circulaire : " + " → ".join(cyc), "tasks": []}
+    if not live:
+        return {"feasible": True, "tasks": [], "critical": [], "project_working_days": 0}
+    ids = {i.id for i in live}
+    dur = {i.id: _duration(i, cal, people) for i in live}
+    preds = {i.id: [d for d in i.depends_on if d in ids] for i in live}
+    succs: dict[str, list[str]] = defaultdict(list)
+    for i in live:
+        for d in preds[i.id]:
+            succs[d].append(i.id)
+    order: list[str] = []
+    done: set[str] = set()
+    pending = sorted(ids)
+    while pending:
+        ready = [p for p in pending if all(d in done for d in preds[p])]
+        order.append(ready[0])
+        done.add(ready[0])
+        pending.remove(ready[0])
+    es: dict[str, int] = {}
+    for t in order:
+        es[t] = max((es[d] + dur[d] for d in preds[t]), default=0)
+    total = max(es[t] + dur[t] for t in order)
+    lf: dict[str, int] = {}
+    for t in reversed(order):
+        lf[t] = min((lf[s] - dur[s] for s in succs[t]), default=total)
+    dated = [i.start for i in live if i.start]
+    origin = min(dated) if dated else None
+    rows = []
+    by_id = {i.id: i for i in live}
+    for t in order:
+        ls = lf[t] - dur[t]
+        row: dict[str, object] = {
+            "id": t,
+            "title": by_id[t].title,
+            "duration_days": dur[t],
+            "earliest_start": es[t],
+            "latest_start": ls,
+            "float_days": ls - es[t],
+            "critical": ls == es[t],
+            "predecessors": preds[t],
+        }
+        s = by_id[t].start
+        if origin and s:
+            sched = len(working_days(origin, s - timedelta(days=1), cal)) if s > origin else 0
+            row["scheduled_offset"] = sched
+            row["delay_days"] = max(0, sched - es[t])  # retard par rapport au calendrier idéal : ressources / dates fixes
+        rows.append(row)
+    crit = [r["id"] for r in rows if r["critical"]]
+    return {
+        "feasible": True,
+        "project_working_days": total,
+        "tasks": rows,
+        "critical": crit,
+        "note": "Chemin critique fondé sur les dépendances et les durées seules. `delay_days` mesure le décalage des dates "
+        "réelles par rapport à ce calendrier idéal (contraintes de ressources, dates fixées) : ce n'est pas un chemin "
+        "critique au sens des ressources.",
     }

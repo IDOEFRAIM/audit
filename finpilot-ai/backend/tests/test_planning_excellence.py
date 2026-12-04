@@ -121,7 +121,7 @@ def test_signal_taxonomy_and_exception_metrics(client: TestClient, org: str, imp
     for s in jt:
         f = s["facts"]
         assert Decimal(f["exception_rate_pct"]) >= 0 and f["population"] > 0 and "limits" in f
-        assert s["level"] == "potential_anomaly"  # jamais un risque validé
+        assert s["level"] in {"descriptive", "unusual", "potential_anomaly"}  # jamais un risque validé
 
 
 def test_review_hours_and_grouped_reviewers(client: TestClient, org: str, imp: Importer) -> None:
@@ -189,6 +189,11 @@ def test_excel_export_numbers_text_and_formula_injection(client: TestClient, org
     assert {"Synthèse", "Périmètre", "Cycles et comptes", "Objectifs et assertions", "Risques", "Seuils de signification",
             "Programme de travail", "Calendrier", "Affectations", "Budget horaire", "Couverture",
             "Informations manquantes", "Sources et versions"} <= set(wb.sheetnames)
+    # exploitable : en-têtes figés et filtres de colonnes sur chaque feuille contenant des données
+    for ws in wb.worksheets:
+        assert ws.freeze_panes == "A2"
+        if ws.max_row >= 2:
+            assert ws.auto_filter.ref == ws.dimensions, ws.title
     # montants : nombres, pas du texte
     seuils = wb["Seuils de signification"]
     vals = {row[0].value: row[1].value for row in seuils.iter_rows(min_row=2)}

@@ -31,10 +31,7 @@ def test_outlier_detected_with_exact_observed_values() -> None:
 
 
 def test_alert_ids_are_stable_and_batch_scoped() -> None:
-    lines = [
-        line(i, a)
-        for i, a in enumerate(["100", "102", "98", "101", "99", "103", "97", "100", "5000"], start=2)
-    ]
+    lines = [line(i, a) for i, a in enumerate(["100", "102", "98", "101", "99", "103", "97", "100", "5000"], start=2)]
     a1 = detect_statistical(lines, AnomalyConfig(), "b1", TODAY)
     a2 = detect_statistical(lines, AnomalyConfig(), "b1", TODAY)
     a3 = detect_statistical(lines, AnomalyConfig(), "b2", TODAY)

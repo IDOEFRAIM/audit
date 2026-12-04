@@ -34,8 +34,10 @@ _AGGREGATE = {
     "review_missing": "tâche(s) à revue requise sans réviseur",
     "important_task_no_owner": "travail(aux) important(s) sans responsable",
     "objective_without_task": "objectif(s) sans travail prévisionnel",
+    "objective_assertion_uncovered": "objectif(s) dont une assertion n'est traitée par aucun travail lié",
     "risk_without_task": "risque(s) sans aucun travail prévisionnel",
     "risk_no_objective": "risque(s) de cycle non relié(s) à un objectif",
+    "risks_open_proposals": "proposition(s) de risque restant à examiner (évaluer, rejeter avec motif ou évaluer provisoirement)",
     "risk_without_objective": "risque(s) sans objectif correspondant",
     "control_not_assessed": "risque(s) dont le contrôle interne n'est pas évalué (évaluation provisoire)",
     "risk_assessment_unvalidated": "évaluation(s) de risque non validée(s)",
@@ -103,6 +105,25 @@ def validate_planning(session: Session, e: AuditEngagement) -> dict[str, Any]:
             "La nature de mission choisie n'est pas pleinement prise en charge par la méthodologie de FinPilot.",
             "scope",
         )
+    fx = sc.foreign_currency(session, e)
+    if fx["excluded"]:
+        amt = "; ".join(f"{cur} : {vals}" for cur, vals in sorted(fx["amounts"].items()))
+        if fx["decision"] is None:
+            add(
+                "foreign_currency_undecided",
+                "error",
+                f"Données dans une autre devise que {e.currency} exclues de l'analyse (écritures : {fx['entries'] or 0}, soldes : "
+                f"{fx['balances'] or 0} ; montants {amt}). L'analyse ne couvre pas ces données : une décision documentée est requise "
+                "(Périmètre › Devises).",
+                "scope",
+            )
+        else:
+            add(
+                "foreign_currency_excluded",
+                "info",
+                f"Données en devise étrangère exclues, décision documentée par {fx['decision']['by']} (montants {amt}).",
+                "scope",
+            )
     mapping = sc.account_mapping(session, e)
     threshold = Decimal(mapping["threshold"]) if mapping["status"] == "completed" else None
     for c in cycles:
@@ -132,6 +153,8 @@ def validate_planning(session: Session, e: AuditEngagement) -> dict[str, Any]:
                     "cycle",
                     c.key,
                 )
+        for tc in mapping.get("to_confirm", []):
+            add("mapping_to_confirm", "warning", f"Rattachement du compte {tc['account']} à confirmer.", "account", tc["account"])
         for u in mapping["unmapped"]:
             if threshold is not None and abs(Decimal(u["closing_n"])) >= threshold:
                 add(
@@ -155,14 +178,25 @@ def validate_planning(session: Session, e: AuditEngagement) -> dict[str, Any]:
                     "task",
                     t.id,
                 )
-        for r in rk.risks(session, e):
-            if r.status != "rejected" and r.cycle_key in excluded:
+        from app.planning import coverage as cv
+
+        for x in cv.excluded_cycle_risks(session, e):
+            if x["decision"] is not None:
+                add(
+                    "risk_on_excluded_cycle_decided",
+                    "info",
+                    f"Risque d'un cycle exclu traité ({cv.EXCLUDED_DECISIONS[x['decision']['kind']].lower()}) : {x['title']}.",
+                    "risk",
+                    x["id"],
+                )
+            else:
                 add(
                     "risk_on_excluded_cycle",
-                    "warning",
-                    f"Risque rattaché à un cycle exclu ou non applicable : {r.title}.",
+                    "error" if x["important"] else "warning",
+                    f"Risque {'important ' if x['important'] else ''}rattaché au cycle exclu « {x['cycle_label']} » : "
+                    f"{x['title']}. Réintégrer le cycle, documenter une réponse transversale ou justifier.",
                     "risk",
-                    r.id,
+                    x["id"],
                 )
     mat = (e.planning or {}).get("materiality")
     if not mat:
@@ -179,6 +213,13 @@ def validate_planning(session: Session, e: AuditEngagement) -> dict[str, Any]:
             "Seuil de signification sans justification ou sans auteur.",
             "materiality",
         )
+    if mat and rk.materiality_view(session, e)["base_changed"]:
+        add(
+            "materiality_base_changed",
+            "warning",
+            "Le repère du seuil de signification a changé depuis la décision (nouvelles données) : confirmer ou ajuster.",
+            "materiality",
+        )
     # risques
     objs = {
         o.id
@@ -188,6 +229,14 @@ def validate_planning(session: Session, e: AuditEngagement) -> dict[str, Any]:
     for r in rk.risks(session, e):
         if r.status == "rejected":
             continue
+        if r.status == "proposed":
+            add(
+                "risks_open_proposals",
+                "error",
+                f"Proposition de risque non examinée : {r.title}.",
+                "risk",
+                r.id,
+            )
         if r.cycle_key is not None and not [i for i in r.objective_ids if i in objs]:
             add("risk_no_objective", "warning", f"Risque non relié à un objectif : {r.title}.", "risk", r.id)
         if r.significant and not (r.response or "").strip():
@@ -376,7 +425,13 @@ def validate_planning(session: Session, e: AuditEngagement) -> dict[str, Any]:
         "issues": issues,
         "counts": counts,
         "can_validate": counts["error"] == 0,
+        "preliminary_possible": counts["error"] > 0
+        and all(i["code"] in OPEN_ITEM_CODES for i in issues if i["severity"] == "error"),
         "pending_decisions": waiting,
         "note": "Les erreurs bloquent la validation globale ; les avertissements exigent une prise de connaissance, "
         "une justification ou une décision ; les informations sont indicatives. " + cm.DECLARATIVE_NOTE,
     }
+
+
+# Éléments ouverts qui n'empêchent pas une validation PRÉLIMINAIRE documentée (jamais les autres erreurs bloquantes)
+OPEN_ITEM_CODES = {"risks_open_proposals"}

@@ -155,7 +155,6 @@ def test_scanned_pdf_ocr_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
     # une lecture vide n'est jamais transformée en valeur
     monkeypatch.setattr(ex, "_ocr_image", lambda _i, _s: "")
     assert ex.extract_text(pdf, "application/pdf")["status"] == "empty"
-
     # échec du rendu : erreur explicite
     def boom(_c: bytes) -> list[bytes]:
         raise RuntimeError("pdftoppm en échec")
@@ -169,9 +168,7 @@ def test_scanned_pdf_without_tools_is_explicit(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(ex, "ocr_available", lambda: True)
     monkeypatch.setattr(ex, "pdf_render_available", lambda: False)
     r = ex.extract_text(blank_pdf(), "application/pdf")
-    assert (
-        r["status"] == "ocr_unavailable" and r["text"] == "" and any("pdftoppm" in w for w in r["warnings"])
-    )
+    assert r["status"] == "ocr_unavailable" and r["text"] == "" and any("pdftoppm" in w for w in r["warnings"])
 
 
 def test_metadata_confirmation(client: TestClient, org: str) -> None:

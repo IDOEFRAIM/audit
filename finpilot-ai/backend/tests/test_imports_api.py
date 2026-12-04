@@ -31,7 +31,6 @@ def codes(report: dict) -> set[str]:  # type: ignore[type-arg]
 
 # ---------- journal valide ----------
 
-
 def test_valid_csv_full_flow(imp: Importer, engine: Engine) -> None:
     content = (FIXTURES / "journal_demo.csv").read_bytes()
     staged, opts, rep = imp.run("journal", "journal_demo.csv", content)
@@ -39,16 +38,8 @@ def test_valid_csv_full_flow(imp: Importer, engine: Engine) -> None:
     assert staged["delimiter"] == ";" and staged["row_count"] == 7
     assert len(staged["preview"]) == 7
     assert set(staged["suggested_mapping"]) == {
-        "entry_id",
-        "entry_date",
-        "account_code",
-        "account_label",
-        "description",
-        "debit",
-        "credit",
-        "currency",
-        "journal_code",
-    }
+        "entry_id", "entry_date", "account_code", "account_label", "description",
+        "debit", "credit", "currency", "journal_code"}
     assert rep["can_commit"] and rep["valid_rows"] == 7 and rep["invalid_rows"] == 0
     assert rep["alerts"] == []
     assert rep["checks_not_performed"]  # transparence : comptes inconnus non verifies
@@ -90,13 +81,11 @@ def test_valid_xlsx(imp: Importer, engine: Engine) -> None:
     assert rep["can_commit"] and rep["valid_rows"] == 2 and rep["alerts"] == []
     assert imp.commit(staged["batch_id"], opts).status_code == 200
     with Session(engine) as s:
-        assert s.scalar(
-            select(AccountingEntry.debit).where(AccountingEntry.account_code == "601000")
-        ) == Decimal("150.5")
+        assert s.scalar(select(AccountingEntry.debit).where(AccountingEntry.account_code == "601000")
+                        ) == Decimal("150.5")
 
 
 # ---------- rejets ----------
-
 
 def test_missing_required_column(imp: Importer) -> None:
     content = b"entry_id,entry_date,account_code,debit,currency\nP1,2024-01-01,601,10,XOF\n"
@@ -111,13 +100,13 @@ def test_currency_from_default_when_column_absent(imp: Importer) -> None:
     staged = imp.stage("journal", "x.csv", content)
     no_default = imp.validate(staged["batch_id"], {"mapping": staged["suggested_mapping"]})
     assert "currency" in no_default.json()["missing_required"]
-    ok = imp.validate(staged["batch_id"], {"mapping": staged["suggested_mapping"], "default_currency": "xof"})
+    ok = imp.validate(staged["batch_id"], {"mapping": staged["suggested_mapping"],
+                                          "default_currency": "xof"})
     assert ok.json()["can_commit"]
 
 
-def test_malformed_files_rejected_cleanly(
-    imp: Importer, client: TestClient, org_id: str, settings: Settings
-) -> None:
+def test_malformed_files_rejected_cleanly(imp: Importer, client: TestClient, org_id: str,
+                                          settings: Settings) -> None:
     for name, content in [
         ("bin.csv", b"\x00\x01\x02binary\x00"),
         ("fake.xlsx", b"ceci n'est pas un zip"),
@@ -136,15 +125,12 @@ def test_malformed_files_rejected_cleanly(
 
 
 def test_invalid_rows_require_explicit_acceptance(imp: Importer, engine: Engine) -> None:
-    content = csv(
-        "P1,2024-01-01,601,100,,XOF",
-        "P1,2024-01-01,401,,100,XOF",
-        "P2,31/02/2024,601,50,,XOF",  # date invalide
-        "P3,2024-01-02,601,abc,,XOF",  # montant invalide
-        "P4,2024-01-02,601,,,XOF",  # aucun montant
-        "P5,2024-01-02,60 1,5,,XOF",  # code invalide
-        "P6,2024-01-02,601,5,,EURO",
-    )  # devise invalide
+    content = csv("P1,2024-01-01,601,100,,XOF", "P1,2024-01-01,401,,100,XOF",
+                  "P2,31/02/2024,601,50,,XOF",        # date invalide
+                  "P3,2024-01-02,601,abc,,XOF",       # montant invalide
+                  "P4,2024-01-02,601,,,XOF",          # aucun montant
+                  "P5,2024-01-02,60 1,5,,XOF",        # code invalide
+                  "P6,2024-01-02,601,5,,EURO")        # devise invalide
     staged, opts, rep = imp.run("journal", "x.csv", content)
     assert rep["valid_rows"] == 2 and rep["invalid_rows"] == 5
     bad = {r["source_row"]: r["issues"][0]["field"] for r in rep["invalid_row_samples"]}
@@ -159,10 +145,8 @@ def test_invalid_rows_require_explicit_acceptance(imp: Importer, engine: Engine)
 
 
 def test_unusual_encoding_cp1252(imp: Importer, engine: Engine) -> None:
-    text = (
-        "Pièce;Date;Compte;Libellé;Débit;Crédit;Devise\nP1;05/01/2024;601;Café été;10,5;;XOF\n"
-        "P1;05/01/2024;401;Café été;;10,5;XOF\n"
-    )
+    text = "Pièce;Date;Compte;Libellé;Débit;Crédit;Devise\nP1;05/01/2024;601;Café été;10,5;;XOF\n" \
+           "P1;05/01/2024;401;Café été;;10,5;XOF\n"
     staged, opts, rep = imp.run("journal", "x.csv", text.encode("cp1252"))
     assert staged["encoding"] == "cp1252" and rep["can_commit"]
     imp.commit(staged["batch_id"], opts)
@@ -204,7 +188,6 @@ def test_many_rows_still_processed(imp: Importer, engine: Engine) -> None:
 
 # ---------- qualite ----------
 
-
 def test_unbalanced_entry_alert_traceable(imp: Importer, engine: Engine) -> None:
     content = csv("P1,2024-01-01,601,100,,XOF", "P1,2024-01-01,401,,90,XOF")
     staged, opts, rep = imp.run("journal", "x.csv", content)
@@ -222,14 +205,10 @@ def test_unbalanced_entry_alert_traceable(imp: Importer, engine: Engine) -> None
 
 
 def test_duplicates_negative_and_both_sides(imp: Importer) -> None:
-    content = csv(
-        "P1,2024-01-01,601,100,,XOF",
-        "P1,2024-01-01,601,100,,XOF",
-        "P1,2024-01-01,401,,200,XOF",
-        "P2,2024-01-01,601,-5,,XOF",
-        "P2,2024-01-01,401,,-5,XOF",
-        "P3,2024-01-01,601,7,7,XOF",
-    )
+    content = csv("P1,2024-01-01,601,100,,XOF", "P1,2024-01-01,601,100,,XOF",
+                  "P1,2024-01-01,401,,200,XOF",
+                  "P2,2024-01-01,601,-5,,XOF", "P2,2024-01-01,401,,-5,XOF",
+                  "P3,2024-01-01,601,7,7,XOF")
     _, _, rep = imp.run("journal", "x.csv", content)
     assert {"potential_duplicate", "negative_amount", "debit_and_credit"} <= codes(rep)
     dup = next(a for a in rep["alerts"] if a["kind"] == "potential_duplicate")
@@ -237,12 +216,8 @@ def test_duplicates_negative_and_both_sides(imp: Importer) -> None:
 
 
 def test_mixed_currency_blocks_commit(imp: Importer) -> None:
-    content = csv(
-        "P1,2024-01-01,601,100,,XOF",
-        "P1,2024-01-01,401,,100,XOF",
-        "P2,2024-01-01,601,5,,EUR",
-        "P2,2024-01-01,401,,5,EUR",
-    )
+    content = csv("P1,2024-01-01,601,100,,XOF", "P1,2024-01-01,401,,100,XOF",
+                  "P2,2024-01-01,601,5,,EUR", "P2,2024-01-01,401,,5,EUR")
     staged, opts, rep = imp.run("journal", "x.csv", content)
     assert "mixed_currency" in codes(rep) and not rep["can_commit"]
     assert imp.commit(staged["batch_id"], opts).status_code == 422
@@ -256,17 +231,14 @@ def test_period_over_one_year(imp: Importer) -> None:
 
 # ---------- balance ----------
 
-BAL_HEADER = (
-    "compte,libelle,debit ouverture,credit ouverture,mouvement debit,mouvement credit,"
-    "solde debiteur,solde crediteur,periode,devise\n"
-)
+BAL_HEADER = ("compte,libelle,debit ouverture,credit ouverture,mouvement debit,mouvement credit,"
+              "solde debiteur,solde crediteur,periode,devise\n")
 
 
 def test_trial_balance_valid_and_commit(imp: Importer, engine: Engine) -> None:
-    content = (
-        BAL_HEADER + "601000,Achats,0,0,400000,0,400000,0,2024-01,XOF\n"
-        "401000,Fournisseurs,0,0,0,400000,0,400000,2024-01,XOF\n"
-    ).encode()
+    content = (BAL_HEADER +
+              "601000,Achats,0,0,400000,0,400000,0,2024-01,XOF\n"
+              "401000,Fournisseurs,0,0,0,400000,0,400000,2024-01,XOF\n").encode()
     staged, opts, rep = imp.run("trial_balance", "bal.csv", content)
     assert staged["suggested_mapping"]["closing_debit"] == "solde debiteur"
     assert rep["can_commit"] and rep["alerts"] == []
@@ -277,10 +249,9 @@ def test_trial_balance_valid_and_commit(imp: Importer, engine: Engine) -> None:
 
 
 def test_trial_balance_unbalanced_and_line_mismatch(imp: Importer) -> None:
-    content = (
-        BAL_HEADER + "601000,Achats,0,0,400000,0,450000,0,2024-01,XOF\n"
-        "401000,Fournisseurs,0,0,0,400000,0,400000,2024-01,XOF\n"
-    ).encode()
+    content = (BAL_HEADER +
+              "601000,Achats,0,0,400000,0,450000,0,2024-01,XOF\n"
+              "401000,Fournisseurs,0,0,0,400000,0,400000,2024-01,XOF\n").encode()
     _, _, rep = imp.run("trial_balance", "bal.csv", content)
     assert {"unbalanced_trial_balance", "total_mismatch"} <= codes(rep)
     mm = next(a for a in rep["alerts"] if a["kind"] == "total_mismatch")
@@ -302,25 +273,21 @@ def test_trial_balance_requires_amount_pair_and_period(imp: Importer) -> None:
 
 
 def test_trial_balance_duplicate_account_and_multi_period(imp: Importer) -> None:
-    content = (
-        BAL_HEADER + "601000,A,0,0,1,0,1,0,2024-01,XOF\n601000,A,0,0,1,0,1,0,2024-01,XOF\n"
-        "401000,F,0,0,0,2,0,2,2024-02,XOF\n"
-    ).encode()
+    content = (BAL_HEADER +
+              "601000,A,0,0,1,0,1,0,2024-01,XOF\n601000,A,0,0,1,0,1,0,2024-01,XOF\n"
+              "401000,F,0,0,0,2,0,2,2024-02,XOF\n").encode()
     _, _, rep = imp.run("trial_balance", "bal.csv", content)
     assert {"potential_duplicate", "inconsistent_period"} <= codes(rep)
 
 
 # ---------- securite ----------
 
-
 def test_isolation_between_organizations(client: TestClient, imp: Importer) -> None:
     staged = imp.stage("journal", "a.csv", (FIXTURES / "journal_demo.csv").read_bytes())
     other = client.post("/api/organizations", json={"name": "Autre"}).json()["id"]
     for action in ("validate", "commit"):
-        r = client.post(
-            f"/api/organizations/{other}/imports/{staged['batch_id']}/{action}",
-            json={"mapping": staged["suggested_mapping"]},
-        )
+        r = client.post(f"/api/organizations/{other}/imports/{staged['batch_id']}/{action}",
+                        json={"mapping": staged["suggested_mapping"]})
         assert r.status_code == 404
     assert client.get(f"/api/organizations/{other}/imports").json() == []
     assert client.get("/api/organizations/nope/imports").status_code == 404
@@ -338,7 +305,6 @@ def test_stored_path_traversal_blocked(settings: Settings) -> None:
     import pytest
 
     from app.core.errors import ValidationFailure
-
     with pytest.raises(ValidationFailure):
         _resolve_stored(settings, "uploads/../../secret.csv")
     with pytest.raises(ValidationFailure):

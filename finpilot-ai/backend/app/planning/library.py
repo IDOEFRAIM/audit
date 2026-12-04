@@ -1010,3 +1010,60 @@ RESPONSES: dict[tuple[str, str], str] = {
     ("fixed_assets", "accuracy"): "Examen des acquisitions et cessions de l'exercice.",
 }
 DEFAULT_RESPONSE = "Procédures à définir par l'auditeur en réponse à ce risque."
+
+
+# ---------- checklist documentaire (déterministe, modifiable ; aucun contenu extrait par LLM) ----------
+
+CHECKLIST_STATUSES = {
+    "expected": "Attendu",
+    "requested": "Demandé",
+    "received": "Reçu",
+    "incomplete": "Incomplet",
+    "validated": "Validé",
+    "not_applicable": "Non applicable",
+}
+# Documents encore à obtenir (vue « documents manquants »)
+CHECKLIST_MISSING = {"expected", "requested", "incomplete"}
+# (clé, intitulé, cycle (None = général), motif de la demande). Liste de travail à adapter par le professionnel :
+# choix de conception du logiciel, pas une liste exigée par une norme.
+DOC_CHECKLIST: list[tuple[str, str, str | None, str]] = [
+    ("gen_tb_n", "Balance générale de l'exercice audité", None, "Base de l'analyse préliminaire et du rattachement des comptes"),
+    ("gen_tb_n1", "Balance générale de l'exercice précédent", None, "Comparaison N / N-1 et soldes d'ouverture"),
+    ("gen_ledger", "Journal comptable (extraction complète)", None, "Tests sur les écritures et analyse des flux"),
+    ("gen_prior", "Rapport et dossier de l'audit précédent", None, "Prise en compte des points ouverts et des ajustements antérieurs"),
+    ("gen_statutes", "Statuts et derniers procès-verbaux d'assemblée", None, "Connaissance de l'entité et des décisions de gouvernance"),
+    ("gen_org", "Organigramme et description du contrôle interne", None, "Compréhension de l'organisation et affectation des interlocuteurs"),
+    ("sales_contracts", "Contrats et conditions des principaux clients", "sales", "Reconnaissance des produits et séparation des exercices"),
+    ("sales_aging", "Balance âgée des clients", "sales", "Existence et évaluation des créances"),
+    ("sales_credit", "Avoirs et retours postérieurs à la clôture", "sales", "Séparation des exercices sur les produits"),
+    ("purch_aging", "Balance âgée des fournisseurs", "purchases", "Exhaustivité des dettes"),
+    ("purch_post", "Factures et règlements postérieurs à la clôture", "purchases", "Recherche des passifs non enregistrés"),
+    ("treas_statements", "Relevés bancaires de clôture et rapprochements", "treasury", "Existence et exactitude des soldes de trésorerie"),
+    ("treas_confirm", "Confirmations bancaires", "treasury", "Existence, droits et engagements hors bilan"),
+    ("inv_count", "État des stocks et procès-verbal d'inventaire", "inventory", "Existence et évaluation des stocks"),
+    ("fa_register", "Tableau des immobilisations et des amortissements", "fixed_assets", "Existence, évaluation et séparation des exercices"),
+    ("pay_journal", "Journal de paie et déclarations sociales", "payroll", "Exactitude des charges de personnel et exhaustivité des dettes sociales"),
+    ("tax_returns", "Déclarations fiscales de l'exercice", "taxes", "Rapprochement des dettes et créances fiscales"),
+    ("eq_movements", "Tableau de variation des capitaux propres et décision d'affectation", "equity", "Rapprochement des mouvements de capitaux propres"),
+    ("debt_schedule", "Tableaux d'amortissement et confirmations des emprunts", "debt", "Exhaustivité et exactitude des dettes financières"),
+    ("prov_detail", "Détail des provisions et état des litiges", "provisions", "Évaluation et exhaustivité des provisions"),
+    ("third_detail", "Détail des comptes de tiers divers et comptes d'attente", "other_third", "Justification des soldes et apurement des comptes d'attente"),
+    ("fin_detail", "Détail des charges et produits financiers (intérêts, écarts de change)", "financial", "Exactitude et séparation des exercices des opérations financières"),
+    ("opl_detail", "Détail des autres charges et produits (HAO, reprises, cessions)", "other_pl", "Classification et réalité des éléments exceptionnels"),
+    ("close_entries", "Liste des écritures de clôture et d'inventaire", "closing", "Examen des écritures de fin de période"),
+]
+
+
+# Niveau d'expérience MINIMAL suggéré par modèle de travail : hypothèse de travail, entièrement modifiable
+# (réglage `min_experience_by_template` du dossier), soumise à validation professionnelle. Absent = aucune exigence.
+MIN_EXPERIENCE_DEFAULTS: dict[str, str] = {
+    "x_knowledge": "senior",
+    "x_ic": "senior",
+    "x_synthesis": "senior",
+    "x_report": "senior",
+    "x_final": "senior",
+    "x_supervision": "senior",  # supervision continue : par nature confiée à un niveau senior (hypothèse à valider)
+    "x_file_review": "senior",
+}
+MIN_EXPERIENCE_RISK_TASK = "confirmed"  # tout travail de réponse à un risque (modèles `risk:*`)
+MIN_EXPERIENCE_WIDE_COVERAGE = "confirmed"  # tout travail de cycle couvrant au moins 4 assertions

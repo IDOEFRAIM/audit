@@ -14,6 +14,7 @@ from typing import Any
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.properties import PageSetupProperties
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -75,6 +76,8 @@ class Sheet:
             if isinstance(c.value, str):
                 c.data_type = "s"  # jamais interprété comme formule
                 c.alignment = Alignment(wrap_text=True, vertical="top")
+            else:
+                c.alignment = Alignment(vertical="top")
         for col, f in (fmt or {}).items():
             self.ws.cell(r, col).number_format = f
 
@@ -440,6 +443,16 @@ def build(session: Session, org_id: str, e: AuditEngagement) -> bytes:
         ),
     ):
         sh.add([k, v])
+    for ws in wb.worksheets:  # filtres de colonnes : exploitable par un auditeur (tri, filtre) sans manipulation
+        if ws.max_row >= 2:
+            ws.auto_filter.ref = ws.dimensions
+        ws.sheet_view.zoomScale = 100
+        # impression exploitable : paysage, une page de large, en-têtes répétés
+        ws.page_setup.orientation = "landscape"
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+        ws.print_title_rows = "1:1"
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

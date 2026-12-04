@@ -44,15 +44,8 @@ def test_migrations_create_schema_and_decimal_roundtrip(tmp_path) -> None:  # ty
         cfg.attributes["connection"] = conn
         command.upgrade(cfg, "head")
     tables = set(inspect(engine).get_table_names())
-    assert {
-        "organization",
-        "import_batch",
-        "accounting_entry",
-        "trial_balance",
-        "financial_metric",
-        "accounting_anomaly",
-        "ai_conversation",
-    } <= tables
+    assert {"organization", "import_batch", "accounting_entry", "trial_balance",
+            "financial_metric", "accounting_anomaly", "ai_conversation"} <= tables
 
     with Session(engine) as s:
         org = Organization(name="Demo SARL")
@@ -61,19 +54,11 @@ def test_migrations_create_schema_and_decimal_roundtrip(tmp_path) -> None:  # ty
         batch = ImportBatch(organization_id=org.id, kind="journal")
         s.add(batch)
         s.flush()
-        s.add(
-            AccountingEntry(
-                organization_id=org.id,
-                batch_id=batch.id,
-                entry_id="P1",
-                entry_date=__import__("datetime").date(2024, 1, 5),
-                account_code="601000",
-                debit=Decimal("123456789.1234"),
-                credit=Decimal("0"),
-                currency="XOF",
-                source_row=2,
-            )
-        )
+        s.add(AccountingEntry(
+            organization_id=org.id, batch_id=batch.id, entry_id="P1",
+            entry_date=__import__("datetime").date(2024, 1, 5), account_code="601000",
+            debit=Decimal("123456789.1234"), credit=Decimal("0"), currency="XOF", source_row=2,
+        ))
         s.commit()
         got = s.query(AccountingEntry).one()
         assert got.debit == Decimal("123456789.1234")  # aucune perte de precision

@@ -37,10 +37,8 @@ def assert_lock_free() -> None:
 
 # ---------- A : liberation du verrou dans tous les cas ----------
 
-
-def test_lock_released_when_the_pre_llm_commit_fails(
-    client: TestClient, case: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_lock_released_when_the_pre_llm_commit_fails(client: TestClient, case: str,
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
     """Situation exacte du risque : le commit echoue APRES l'acquisition du verrou."""
     use_llm(client, good_answer)
     real_commit = Session.commit
@@ -48,7 +46,7 @@ def test_lock_released_when_the_pre_llm_commit_fails(
 
     def flaky(self: Session) -> None:
         calls["n"] += 1
-        if calls["n"] == 1:  # premier commit de la requete = celui qui precede l'appel LLM
+        if calls["n"] == 1:           # premier commit de la requete = celui qui precede l'appel LLM
             raise OperationalError("COMMIT", {}, Exception("database is locked"))
         real_commit(self)
 
@@ -57,7 +55,7 @@ def test_lock_released_when_the_pre_llm_commit_fails(
         ask(client, case)
     monkeypatch.undo()
     assert_lock_free()
-    assert ask(client, case).json()["mode"] == "llm"  # et le service repart normalement
+    assert ask(client, case).json()["mode"] == "llm"          # et le service repart normalement
 
 
 @pytest.mark.parametrize("exc", [LLMTimeout("t"), LLMUnavailable("u"), LLMBadResponse("b")])
@@ -72,20 +70,15 @@ def test_lock_released_when_the_provider_fails(client: TestClient, case: str, ex
 
 
 def test_lock_released_when_validation_rejects_the_answer(client: TestClient, case: str) -> None:
-    use_llm(
-        client,
-        lambda s, u: json.dumps(
-            {"observations": [{"text": "Les charges valent 987654 XOF.", "fact_ids": ["F1"]}]}
-        ),
-    )
+    use_llm(client, lambda s, u: json.dumps({"observations": [
+        {"text": "Les charges valent 987654 XOF.", "fact_ids": ["F1"]}]}))
     d = ask(client, case).json()
     assert d["fallback_reason"] == "numeric_validation_failed"
     assert_lock_free()
 
 
-def test_lock_released_and_answer_kept_when_caching_fails(
-    client: TestClient, case: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_lock_released_and_answer_kept_when_caching_fails(client: TestClient, case: str,
+                                                           monkeypatch: pytest.MonkeyPatch) -> None:
     class BrokenCache(OrderedDict):  # type: ignore[type-arg]
         def __setitem__(self, k: object, v: object) -> None:
             raise RuntimeError("cache indisponible")
@@ -93,7 +86,7 @@ def test_lock_released_and_answer_kept_when_caching_fails(
     use_llm(client, good_answer)
     monkeypatch.setattr(ai_service, "_CACHE", BrokenCache())
     d = ask(client, case).json()
-    assert d["mode"] == "llm" and d["cache_hit"] is False  # un incident de cache n'invalide pas la reponse
+    assert d["mode"] == "llm" and d["cache_hit"] is False        # un incident de cache n'invalide pas la reponse
     assert_lock_free()
 
 
@@ -113,7 +106,6 @@ def test_lock_released_on_cancellation_style_interruption(client: TestClient, ca
 
 # ---------- B : SQLite non bloque pendant une redaction lente ----------
 
-
 def test_import_and_rename_succeed_while_the_llm_is_slow(client: TestClient, case: str) -> None:
     seen: dict[str, int] = {}
 
@@ -124,9 +116,7 @@ def test_import_and_rename_succeed_while_the_llm_is_slow(client: TestClient, cas
         seen.update(rename=r1.status_code, delete=r2.status_code)
         return good_answer(system, user)
 
-    FEB_BATCH = {
-        "id": next(i["id"] for i in dossier(client, case)["imports"] if i["original_name"] == "feb.csv")
-    }
+    FEB_BATCH = {"id": next(i["id"] for i in dossier(client, case)["imports"] if i["original_name"] == "feb.csv")}
     use_llm(client, slow)
     d = ask(client, case).json()
     assert seen == {"rename": 200, "delete": 200}
@@ -134,10 +124,7 @@ def test_import_and_rename_succeed_while_the_llm_is_slow(client: TestClient, cas
     # V3 est apparue pendant la redaction ; elle est donc signalee comme obsolete (jamais presentee comme V3).
     assert d["mode"] == "llm" and d["data_version"]["number"] == 2
     cur = dossier(client, case)
-    assert (
-        cur["current_version"]["number"] == 3
-        and cur["organization"]["name"] == "Renommé pendant la rédaction"
-    )
+    assert cur["current_version"]["number"] == 3 and cur["organization"]["name"] == "Renommé pendant la rédaction"
     assert run_status(client, case, d["run_id"])["status"] in ("obsolete", "partially_impacted")
 
 

@@ -14,6 +14,8 @@ class Settings(BaseSettings):
 
     # Mode mono-utilisateur local : AUCUNE securite multi-tenant de production.
     single_user_mode: bool = True
+    # Environnement de DÉMONSTRATION isolé : données fictives uniquement (FINPILOT_DEMO_MODE=true)
+    demo_mode: bool = False
     host: str = "127.0.0.1"
     port: int = 8000
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"])

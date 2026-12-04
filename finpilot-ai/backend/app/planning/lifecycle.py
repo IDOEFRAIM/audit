@@ -12,8 +12,10 @@ from sqlalchemy.orm import Session
 from app.core.errors import ConflictError, ValidationFailure
 from app.persistence.models import AuditEngagement
 from app.persistence.planning_models import PlanVersion
+from app.planning import checklist as cl
 from app.planning import common as cm
 from app.planning import library as lib
+from app.planning import mapping as mp
 from app.planning import objectives as ob
 from app.planning import risks as rk
 from app.planning import scope as sc
@@ -43,6 +45,11 @@ def snapshot(session: Session, e: AuditEngagement) -> dict[str, Any]:
         },
         "cycles": [sc.cycle_out(c) for c in sc.cycles(session, e)],
         "documents": sc.documents(session, e),
+        "checklist": cl.listing(session, e)["items"],
+        "mapping_overrides": [
+            {"account": a, "cycle_key": o.cycle_key, "justification": o.justification, "by": o.created_by}
+            for a, o in sorted(mp.overrides(session, e).items())
+        ],
         "objectives": [ob.out(o) for o in ob.objectives(session, e)],
         "risks": [rk.out(session, r, cur) for r in rk.risks(session, e)],
         "materiality": (e.planning or {}).get("materiality"),
@@ -81,7 +88,14 @@ def request_corrections(session: Session, e: AuditEngagement, author: str, note:
     session.commit()
 
 
-def validate(session: Session, e: AuditEngagement, author: str, note: str | None = None) -> PlanVersion:
+def validate(
+    session: Session,
+    e: AuditEngagement,
+    author: str,
+    note: str | None = None,
+    accept_open: bool = False,
+    open_justification: str | None = None,
+) -> PlanVersion:
     cm.clean(author, "Validateur")
     from app.audit import service as svc
 
@@ -92,15 +106,30 @@ def validate(session: Session, e: AuditEngagement, author: str, note: str | None
     if h.status != "in_review":
         raise ConflictError("Soumettez d'abord la planification en revue avant de la valider.")
     res = val.validate_planning(session, e)
+    open_items: list[dict[str, Any]] = []
     if not res["can_validate"]:
-        raise ConflictError(
-            f"Validation impossible : {res['counts']['error']} erreur(s) bloquante(s).", details=res
-        )
+        # Validation PRÉLIMINAIRE : seulement si les seules erreurs sont des propositions de risque non examinées ET si le
+        # validateur l'accepte explicitement avec une justification ; les éléments ouverts sont consignés dans la version.
+        if not (res["preliminary_possible"] and accept_open):
+            raise ConflictError(
+                f"Validation impossible : {res['counts']['error']} erreur(s) bloquante(s).", details=res
+            )
+        cm.clean(open_justification, "Justification de la validation préliminaire", 30)
+        open_items = [
+            {"kind": "risk", "id": r.id, "title": r.title}
+            for r in rk.risks(session, e)
+            if r.status == "proposed"
+        ]
     revision = (h.settings or {}).get("revision_note")
     if h.version_number > 0 and not (note or revision):
         raise ValidationFailure("Une révision doit être documentée (justification).")
     h.version_number += 1
     snap = snapshot(session, e)
+    snap["preliminary"] = (
+        {"open_items": open_items, "justification": (open_justification or "").strip(), "by": author.strip()}
+        if open_items
+        else None
+    )
     ver = PlanVersion(
         engagement_id=e.id,
         number=h.version_number,
@@ -169,6 +198,8 @@ def versions(session: Session, e: AuditEngagement) -> list[dict[str, Any]]:
             "created_at": v.created_at.isoformat(),
             "tasks": len(v.snapshot.get("tasks", [])),
             "risks": len(v.snapshot.get("risks", [])),
+            "preliminary": bool(v.snapshot.get("preliminary")),
+            "open_items": len((v.snapshot.get("preliminary") or {}).get("open_items", [])),
         }
         for v in rows
     ]
@@ -264,6 +295,8 @@ def summary(session: Session, e: AuditEngagement) -> dict[str, Any]:
             "period": [e.date_from.isoformat(), e.date_to.isoformat()],
             "currency": e.currency,
             "responsible": h.responsible,
+            "deadline": h.deadline.isoformat() if h.deadline else None,
+            "settings": cm.settings(h),
             "status": h.status,
             "status_label": lib.MISSION_STATUSES.get(h.status),
             "version": h.version_number,
