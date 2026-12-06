@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.control.sources import fp
 from app.knowledge import service as ks
-from app.persistence.control_models import IcCandidate, IcControl, IcQciItem, IcQciThemeLink
+from app.persistence.control_models import IcCandidate, IcControl, IcQciAnswer, IcQciItem, IcQciThemeLink
 from app.persistence.knowledge_models import (
     KnActor,
     KnEvidence,
@@ -34,7 +34,7 @@ RESP_THEMES = {"A2", "A5", "D1"}
 KINDS = {
     "interview": "Entretien", "observation": "Observation", "procedure": "Procédure", "rule": "Règle interne", "process_node": "Cartographie",
     "evidence": "Preuve", "system": "Système d'information", "delegation": "Délégation", "responsibility": "Responsabilité",
-    "control": "Contrôle consolidé", "risk": "Risque", "item": "Point de suivi",
+    "control": "Contrôle consolidé", "risk": "Risque", "item": "Point de suivi", "qci_answer": "Réponse du QCI", "population": "Population",
 }  # fmt: skip
 BASIS_ORDER = ["planned", "declared", "observed", "documented", "corroborated", "contradictory"]
 BASIS_LABEL = {
@@ -213,6 +213,35 @@ def resolve(
             r.title,
             r.description or "",
             fp(r.title, r.status, repr(r.assertions), r.cycle_key),
+        )
+    if kind == "qci_answer":
+        a = session.get(IcQciAnswer, rid)
+        if a is None or a.engagement_id != e.id or a.removed_at is not None:
+            return None
+        q = session.get(IcQciItem, a.item_id)
+        return _ref(
+            kind,
+            rid,
+            "",
+            f"v{a.item_version}",
+            f"Question {q.code if q else '?'} — {q.question if q else ''}",
+            f"{a.value} / {a.basis or '—'} : {a.observation or ''}",
+            fp(a.value, a.basis, a.flag, a.item_version, len(a.history or []), a.observation),
+        )
+    if kind == "population":
+        from app.persistence.lotc_models import IcPopulation
+
+        pp = session.get(IcPopulation, rid)
+        if pp is None or pp.engagement_id != e.id or pp.removed_at is not None:
+            return None
+        return _ref(
+            kind,
+            rid,
+            "",
+            f"v{pp.version}",
+            pp.title,
+            pp.description or "",
+            fp(pp.fingerprint, pp.version, pp.title, pp.verification_state),
         )
     if kind == "item":
         r = live(KnItem)

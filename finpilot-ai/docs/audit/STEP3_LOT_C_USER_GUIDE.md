@@ -1,0 +1,62 @@
+# Tests de conformité (LOT C) — guide utilisateur, règles métier, méthodes de sélection, provenance et versionnement
+
+Espace : **Planification & Risques › Évaluation du contrôle interne › Tests de conformité** (`/audit/evaluation-controle`).
+Le logiciel **automatise les opérations déterministes** (tirage, calculs, règles sur les données, statistiques, couverture, empreintes) et **structure** le travail ; **l'auditeur conserve le jugement professionnel** : choix des contrôles à tester, de la méthode et de la taille, résultats, exceptions, conclusions. Aucun LLM, aucun agent, aucun score.
+
+## 1. Trois appréciations indépendantes
+| Dimension | Question | Résultats (jugement de l'auditeur) |
+|---|---|---|
+| **Conception** | le contrôle est-il conçu pour prévenir ou détecter le risque ? | Non évaluée · Adéquate · Partiellement adéquate · Inadéquate · Non concluante |
+| **Mise en œuvre** | le contrôle décrit existe-t-il effectivement ? | Non vérifiée · Constatée · Partiellement constatée · Non constatée · Non concluante |
+| **Fonctionnement** | a-t-il fonctionné sur le périmètre et la période testés ? | Non évalué · Efficace / Déficient **sur le périmètre testé** · Non concluant |
+Aucune dimension ne se déduit d'une autre ; aucun champ de l'une n'alimente l'autre. Un contrôle peut avoir plusieurs appréciations (périodes, périmètres). Les critères de conception sont **proposés** par FinPilot, configurables (ajout, modification, exclusion justifiée) et **non normatifs** : le nombre de critères satisfaits ne fixe jamais le résultat.
+Règles : conclusion motivée (20 caractères) ; conception → au moins un critère examiné et des informations, sources ou preuves ; **mise en œuvre « constatée » : une déclaration seule ne suffit pas** (observation, inspection, revue d'opération ou cheminement + preuve, document, opération ou cheminement) et une date de vérification ; **fonctionnement : au moins un test concluant** du contrôle (jamais une majorité de tests, jamais la conception) ; limites obligatoires si des tests déficients ou non concluants existent. Chaque fiche reprend sans ressaisie les origines, risques, objectifs, procédures, activités cartographiées, responsables, réponses du QCI, observations, preuves, contradictions et **sources devenues obsolètes**.
+
+## 2. Cheminement d'une transaction
+Choisir une cartographie de l'étape II et une transaction : une ligne par activité (acteur prévu / constaté, action, document attendu / retrouvé, contrôle prévu / constaté, validation, exception, preuve, commentaire). Le cheminement est un **travail daté, associé à la version de la cartographie** ; il ne modifie jamais le processus. Si la cartographie change (hors disposition graphique), le cheminement est signalé et conservé.
+
+## 3. Sélection des contrôles à tester
+La liste reprend les propositions du QCI (risques, objectifs, réponses, contradictions, fréquence, responsable, justificatifs, informations manquantes, appréciations existantes, tests déjà réalisés, **dépendance informatique non évaluée**). **Aucun contrôle n'est sélectionné automatiquement et aucun degré de confiance n'est déterminé.** L'auditeur retient (crée un test), reporte, écarte (justifié), demande des informations ou choisit une autre démarche (décision portée par le test).
+
+## 4. Plan de test et programme de travail
+Chaque test est rattaché à une **procédure du programme de travail existant** (`source = control_test`, titre « [Contrôle interne] … ») : statuts, visas préparateur / réviseur, blocages de clôture, calendrier (lien facultatif à une tâche de planification : responsable, dates). Le plan versionné porte : contrôle et version testée, objectif, risques, assertions, cycle, processus, périmètre, période, responsable, population, unité, méthode et taille **justifiées par l'auditeur**, paramètres **choisis** (taux tolérable, attendu, niveau d'assurance : cohérence numérique vérifiée, jamais de valeur par défaut), critères d'exception, preuves attendues, limites, échéance. États de travail : Planifié → En préparation → En cours → Exécuté → Soumis à revue → (À corriger) → Revu → Conclu. Un contrôle partagé entre plusieurs cycles peut être testé une fois : la **réutilisation est explicite et justifiée** (et refusée si le contrôle a changé de version depuis le test).
+
+## 5. Populations
+Sources : journal comptable importé (lu par référence à la version des données), fichier CSV, saisie manuelle, extrait de système, autre. Chaque population porte : description, source, version des données, période, critères d'inclusion / d'exclusion, unité, effectif déclaré et importé, champs, contrôles de qualité, limites, état de vérification, **empreinte** et version.
+Contrôles de qualité (constats techniques, jamais des conclusions) : identifiants dupliqués (conservés), dates invalides, éléments hors période, champs obligatoires manquants, valeurs non interprétables (conservées comme **absentes**, jamais remplacées par zéro), lignes écartées (visibles), écart entre effectif déclaré et importé, modification de la source. **Une population importée n'est jamais présumée exhaustive** : la vérification de l'auditeur est documentée (15 caractères) et retombe à « non vérifiée » si la population est modifiée.
+
+## 6. Méthodes de sélection (aucune table normative)
+| Méthode | Paramètres choisis par l'auditeur | Nature | Reproductibilité |
+|---|---|---|---|
+| Exhaustive | — | exhaustive | ordre d'import |
+| Aléatoire | taille, **graine** | probabiliste | tirage sans remise : chaque élément reçoit SHA-256(graine ‖ référence ‖ rang) et les *n* plus petites clés sont retenues ; indépendant de la version de Python et de l'ordre fourni |
+| Systématique | intervalle, point de départ | probabiliste (sous réserve de biais de périodicité) | positions *départ, départ+intervalle…* ; la taille en résulte et doit être cohérente |
+| Ciblée | critères explicites (montant, date, type, fournisseur…) | **discrétionnaire, non représentative** | critères conservés ; donnée absente = critère non satisfait |
+| Manuelle | éléments + motivation | **discrétionnaire, non représentative** | ordre de sélection conservé |
+La taille supérieure à la population est refusée ; la taille n'est jamais calculée par le logiciel ; aucune extrapolation statistique n'est faite. Une sélection ciblée ou manuelle n'est jamais présentée comme représentative.
+
+## 7. Échantillon : conservation et modifications
+Sont conservés : population, **version** et empreinte, méthode, paramètres, graine, éléments dans l'ordre, exclusions. Un nouvel échantillon exige une décision documentée (l'ancien est conservé, « remplacé »). Ajout, remplacement et « non testable » exigent une décision documentée (10 caractères) et sont historisés ; **un élément présentant une exception ne peut pas être remplacé silencieusement** ; un élément non testable **reste** dans l'échantillon et dans les statistiques.
+
+## 8. Attributs, résultats et règles déterministes
+Un attribut : clé, intitulé, critère attendu, type de vérification (présence, concordance, dates, montants, validation, inspection manuelle, champ, autre), source du critère, preuve attendue, applicabilité, obligatoire ou facultatif, ordre, **version**. Résultats par élément et attribut : **Non testé · Conforme · Exception · Non applicable (justifié) · Impossible à tester** (avec valeurs attendue / constatée, preuve, document et version, commentaire, explication, historique).
+Distinctions imposées : **document effectivement absent → exception** ; **document non communiqué ou inaccessible → impossible à tester (jamais une exception)** ; **information absente de la population → non testé**. Règles déterministes (Decimal) : présence, égalité, concordance de montants (tolérance explicite), comparaison numérique, ordre de dates, seuil numérique explicite, valeur constante. Chaque calcul conserve **règle, données utilisées, provenance (population, version, empreinte), moteur, résultat et limites** ; il reste « calculé à confirmer » jusqu'à **confirmation ou contestation motivée** ; il ne remplace jamais un résultat saisi par l'auditeur ; il est recalculé (ancien calcul conservé) si l'attribut change de version.
+
+## 9. Exceptions
+Registre individuel : élément, attribut, attendu, constaté, source, preuve, explication reçue, cause (connue ou non), effet, risque, information nécessaire, contrôle compensatoire, décision (ouverte, confirmée, expliquée, écartée justifiée, approfondissement), revue. **Le résultat brut est conservé** même expliqué ou écarté, et reste visible si le résultat de la cellule est modifié ensuite. Une exception n'est pas automatiquement une faiblesse du contrôle interne.
+
+## 10. Statistiques et couverture
+Statistiques **descriptives** avec dénominateurs : population, sélectionnés, examinés, entièrement / partiellement testés, non testables, éléments avec exception, exceptions d'attributs, non applicables, non conclus ; **taux par attribut** (exceptions / testés de l'attribut), **taux d'éléments avec exception** (éléments avec exception / examinés), **complétude des travaux** : jamais mélangés, jamais présentés comme estimation de la population entière, aucun seuil ni score.
+Couverture (D8) : plusieurs intervalles, **union** avec chevauchements fusionnés, bornes **inclusives**, intervalles adjacents continus, périodes non couvertes, hors exercice signalé, date intermédiaire, versions successives du contrôle. Aucune période n'est « couverte » par défaut et une conclusion intermédiaire n'est jamais prolongée.
+
+## 11. Conclusion, revue, instantané, clôture
+Conclusions : Non conclu · Efficace sur le périmètre testé · Déficient sur le périmètre testé · Non concluant. **Positive refusée** sans échantillon, sans résultat saisi, sans période couverte, avec des résultats non testés, des résultats calculés non confirmés, des exceptions ouvertes ou à approfondir, des éléments impossibles à tester non documentés, ou **sans élément probant** ; « déficient » exige au moins une exception **confirmée** par l'auditeur ; aucun taux maximal n'est fixé. Soumission : fige un instantané ; le préparateur est visé ; **approbation par une autre personne** (visas déclaratifs) ou correction motivée (le test redevient modifiable ; aucune feuille orpheline). L'**instantané `AuditWorkpaper`** (contrôle et version, plan, population, échantillon, attributs, résultats, exceptions, statistiques, couverture, conclusion) est créé à l'approbation, avec la conclusion de niveau feuille ; **source de vérité des travaux = `ic_result` / `ic_exception`**, l'instantané n'est jamais une source de calcul. La revue est indépendante du résultat professionnel : un test « non concluant » revu reste **bloquant pour la clôture** (aucun blocage existant n'est affaibli).
+
+## 12. Provenance, versionnement, actualité
+Le contrôle, la population, l'attribut, la conclusion et le plan sont versionnés ; une modification du contrôle (nouvelle version) signale tests et appréciations (« testé v1, courante v2 : peut être insuffisant pour la nouvelle version ») **sans modifier leurs résultats**, qui restent consultables ; la population modifiée après échantillonnage, un attribut modifié après résultats, des résultats modifiés après la conclusion, une source de l'étape II ou du QCI modifiée ou supprimée sont signalés ; les appréciations se **reconfirment** avec justification (refusée si la source est supprimée). Un changement de disposition graphique d'une cartographie n'invalide rien.
+
+## 13. Risque lié au contrôle (D10)
+L'auditeur enregistre une **proposition** (risque, niveau antérieur, niveau proposé sur l'échelle `low/moderate/high`, justification de 20 caractères, contrôles / tests / appréciations, limites, impact sur la planification). **Aucune modification automatique de `plan_risk`**, aucun calcul de risque résiduel ni de risque de non-détection ; la mise à jour passe par la planification (la proposition détecte seulement qu'elle a été appliquée). `control_provisional` est inchangé ; la vue « base du risque » présente côte à côte l'état historique et le nouveau registre.
+
+## 14. Exports (PDF et Excel)
+Programme de tests, fiche de conception, fiche de mise en œuvre, fiche de cheminement, documentation de population, liste de l'échantillon, feuille de test détaillée, registre des exceptions, synthèse des résultats, conclusion et visas : versions, sources, preuves, dates, périmètres, limites ; aucune affirmation de conformité normative.

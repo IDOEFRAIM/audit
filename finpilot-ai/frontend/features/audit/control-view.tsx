@@ -9,6 +9,7 @@ import { s } from "./common";
 import { Caveats, type CP, cyc, obj, rows, strs, useC, useCCall } from "./control-common";
 import { CandidateCard, Candidates, Registry, usePlanRisks } from "./control-registry";
 import { MatrixTab } from "./control-matrix";
+import { LotCTab } from "./control-lotc";
 import { QciTab } from "./control-qci";
 
 /**
@@ -18,7 +19,7 @@ import { QciTab } from "./control-qci";
  */
 const TABS = [
   ["dashboard", "Tableau de bord"], ["objectives", "Objectifs de contrôle"], ["candidates", "Contrôles candidats"],
-  ["registry", "Registre des contrôles"], ["matrix", "Matrice risques / contrôles"], ["qci", "Questionnaire (QCI)"], ["legacy", "Reprise de l'historique"],
+  ["registry", "Registre des contrôles"], ["matrix", "Matrice risques / contrôles"], ["qci", "Questionnaire (QCI)"], ["lotc", "Tests de conformité"], ["legacy", "Reprise de l'historique"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -182,6 +183,7 @@ export function ControlView({ base, open, author }: { base: string; open: boolea
       {tab === "registry" && <Registry base={base} canWrite={canWrite} who={who} />}
       {tab === "matrix" && <MatrixTab base={base} canWrite={canWrite} who={who} />}
       {tab === "qci" && <QciTab base={base} canWrite={canWrite} who={who} />}
+      {tab === "lotc" && <LotCTab base={base} canWrite={canWrite} who={who} />}
       {tab === "legacy" && <Legacy base={base} canWrite={canWrite} who={who} />}
     </div>
   );
