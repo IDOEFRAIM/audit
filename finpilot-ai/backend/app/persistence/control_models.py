@@ -10,7 +10,7 @@ from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.persistence.knowledge_models import _Row
-from app.persistence.models import Base
+from app.persistence.models import Base, _now
 
 
 class IcObjective(_Row, Base):
@@ -113,3 +113,127 @@ class IcCandidate(_Row, Base):
     source_state: Mapped[str] = mapped_column(String(12), default="up_to_date")
     replaced_by_key: Mapped[str | None] = mapped_column(String(220), nullable=True)
     source_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# LOT B : questionnaire de controle interne (QCI). Instantane de mission d'une question de la bibliotheque versionnee
+# (le code de la bibliotheque n'est jamais lu pour une reponse deja enregistree), reponse avec historique, demandes
+# complementaires, revue du questionnaire. Aucun registre de risques, de controles ou de preuves : references uniquement.
+# ---------------------------------------------------------------------------------------------------------------------
+class IcQciItem(_Row, Base):
+    __tablename__ = "ic_qci_item"
+    __table_args__ = (Index("uq_ic_qci_item_code", "engagement_id", "code", unique=True),)
+    engagement_id: Mapped[str] = mapped_column(ForeignKey("audit_engagement.id"), index=True)
+    code: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str] = mapped_column(String(12), default="library")  # library | custom | follow_up
+    parent_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    theme_key: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    domain: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    question: Mapped[str] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    typical_evidence: Mapped[list[str]] = mapped_column(JSON, default=list)
+    suggested_followups: Mapped[list[str]] = mapped_column(JSON, default=list)
+    objective_hint: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    assertions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    cycle_keys: Mapped[list[str]] = mapped_column(
+        JSON, default=list
+    )  # plusieurs cycles : question transversale
+    process_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    origin: Mapped[str] = mapped_column(String(24), default="finpilot_proposal")
+    library_code: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    library_version: Mapped[int | None] = mapped_column(nullable=True)
+    version: Mapped[int] = mapped_column(default=1)  # version de l'instantane de mission
+    text_history: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    scope_state: Mapped[str] = mapped_column(String(10), default="proposed")  # proposed | retained | excluded
+    scope_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    scope_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    position: Mapped[int] = mapped_column(default=0)
+
+
+class IcQciAnswer(_Row, Base):
+    __tablename__ = "ic_qci_answer"
+    __table_args__ = (Index("uq_ic_qci_answer_item", "item_id", unique=True),)
+    engagement_id: Mapped[str] = mapped_column(ForeignKey("audit_engagement.id"), index=True)
+    item_id: Mapped[str] = mapped_column(String(32))
+    item_version: Mapped[int] = mapped_column(default=1)  # version de la question au moment de la reponse
+    value: Mapped[str] = mapped_column(String(12), default="not_filled")  # yes | no | na | not_filled
+    flag: Mapped[str | None] = mapped_column(String(14), nullable=True)  # investigating | insufficient
+    basis: Mapped[str | None] = mapped_column(
+        String(12), nullable=True
+    )  # declared|documented|observed|corroborated
+    declared_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    observation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    justification: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_refs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    evidence_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    control_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    risk_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    objective_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    contradiction_refs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    missing_info: Mapped[list[str]] = mapped_column(JSON, default=list)
+    no_control_identified: Mapped[bool] = mapped_column(
+        default=False
+    )  # situation sans controle identifie (declaree)
+    answered_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_state: Mapped[str] = mapped_column(
+        String(10), default="draft"
+    )  # draft | in_review | reviewed | to_review
+    review_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    review_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    history: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+
+
+class IcQciFollowup(_Row, Base):
+    """Demande complementaire : conserve le lien avec la question, la reponse et les sources qui l'ont motivee. Les besoins
+    deja couverts par l'etape II creent aussi l'element de suivi correspondant (`kn_item`) ; les autres sont de simples
+    enregistrements de preparation (aucun moteur des lots C, D, E)."""
+
+    __tablename__ = "ic_qci_followup"
+    engagement_id: Mapped[str] = mapped_column(ForeignKey("audit_engagement.id"), index=True)
+    item_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(24))
+    title: Mapped[str] = mapped_column(String(300))
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open | done | dropped
+    resolution: Mapped[str | None] = mapped_column(Text, nullable=True)
+    control_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    kn_item_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    source_refs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    answer_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class IcQciDossier(Base):
+    """Revue du QUESTIONNAIRE (jamais une validation du controle interne). Une ligne par mission."""
+
+    __tablename__ = "ic_qci_dossier"
+    engagement_id: Mapped[str] = mapped_column(ForeignKey("audit_engagement.id"), primary_key=True)
+    status: Mapped[str] = mapped_column(String(10), default="draft")  # draft | in_review | reviewed
+    version: Mapped[int] = mapped_column(default=0)
+    reviewer: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reserves: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    snapshot: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict
+    )  # empreinte du questionnaire a la revue
+    history: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+class IcQciThemeLink(_Row, Base):
+    """Association ASSISTEE, par l'auditeur, d'un element de l'etape II non etiquete a un theme du questionnaire. L'etape II n'est
+    jamais modifiee : le lien est une donnee de l'etape III, tracee et retirable."""
+
+    __tablename__ = "ic_qci_theme_link"
+    __table_args__ = (
+        Index("uq_ic_qci_theme_link", "engagement_id", "theme_key", "kind", "source_id", "ref", unique=True),
+    )
+    engagement_id: Mapped[str] = mapped_column(ForeignKey("audit_engagement.id"), index=True)
+    theme_key: Mapped[str] = mapped_column(String(10))
+    kind: Mapped[str] = mapped_column(String(20))
+    source_id: Mapped[str] = mapped_column(String(32))
+    ref: Mapped[str] = mapped_column(String(80), default="")
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
