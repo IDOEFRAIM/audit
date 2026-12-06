@@ -1163,7 +1163,7 @@ def create(
     session: Session, e: AuditEngagement, author: str, *, origin: str = "manual", **f: Any
 ) -> PlanRisk:
     h = cm.ensure_editable(session, e)
-    if origin not in {"manual", "deterministic", "ai", "document", "prior_report", "rule"}:
+    if origin not in {"manual", "deterministic", "ai", "document", "prior_report", "rule", "knowledge"}:
         raise ValidationFailure("Origine de risque inconnue.")
     _check(session, e, f)
     if f.get("control_level", "not_assessed") != "not_assessed":

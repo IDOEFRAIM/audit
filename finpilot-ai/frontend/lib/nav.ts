@@ -24,7 +24,8 @@ export const PANIERS: readonly Panier[] = [
     short: "Planification",
     items: [
       { label: "Dossier de planification", href: "/audit/plan" },
-      { label: "Prise de connaissance", href: "/audit/connaissance" },
+      { label: "Dossier de prise de connaissance", href: "/audit/prise-de-connaissance" },
+      { label: "Prise de connaissance (notes libres)", href: "/audit/connaissance" },
       { label: "Vue d'ensemble & Diagnostic", href: "/revue-analytique" },
       { label: "Planification & Seuils", href: "/audit/planification" },
       { label: "Contrôle interne", href: "/audit/controle-interne" },

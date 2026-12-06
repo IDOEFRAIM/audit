@@ -22,3 +22,7 @@ pilot/out/
 *.log
 .claude/
 frontend/.next-pilot/
+
+# Environnement de demonstration local (artefacts de build et base de demonstration)
+backend/data-demo/
+frontend/.next-demo/

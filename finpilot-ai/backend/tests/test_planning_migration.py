@@ -266,3 +266,43 @@ def test_migration_0016_downgrade_and_upgrade_preserve_planning_data(tmp_path: P
         assert "grid_version" in {r[1] for r in con.execute("pragma table_info(plan_risk)")}
     finally:
         con.close()
+
+
+KN_TABLES = {"kn_sheet", "kn_actor", "kn_evidence", "kn_interview", "kn_observation", "kn_procedure", "kn_process", "kn_item", "kn_risk_link", "kn_dossier", "kn_system", "kn_responsibility"}
+
+
+def test_migration_0017_is_additive_matches_models_and_downgrades_cleanly(tmp_path: Path, settings: Settings) -> None:
+    """Étape II (0017) : schéma additif — aucune table de la planification n'est modifiée ; les modèles correspondent à la
+    migration ; le retour à 0016 supprime seulement les tables kn_* et conserve la planification."""
+    from app.persistence.models import Base
+
+    db = tmp_path / "m17.db"
+    url = f"sqlite:///{db.as_posix()}"
+    _migrate(url, "head")
+    insp = inspect(create_engine(url))
+    assert set(insp.get_table_names()) >= KN_TABLES
+    for t in sorted(KN_TABLES):
+        assert {c.name for c in Base.metadata.tables[t].columns} == {c["name"] for c in insp.get_columns(t)}, t
+    client = _client(url, settings)
+    org = client.post("/api/organizations", json={"name": "Dossier 0017 (fictif)"}).json()["id"]
+    a = ps.Api(client)
+    ps.load_dataset(client, org, Importer(client, org))
+    aid = ps.create_mission(a, org)
+    a.post(f"/api/organizations/{org}/audits/{aid}/plan/cycles/seed", {"author": ps.CHEF}, expect=201)
+    a.post(f"/api/organizations/{org}/audits/{aid}/knowledge/actors", {"author": ps.CHEF, "name": "DAF", "kind": "function"}, expect=201)
+    before = _counts(db)
+    _migrate(url, "0016", down=True)
+    con = sqlite3.connect(db)
+    try:
+        tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
+        assert not KN_TABLES & tables
+        assert con.execute("select count(*) from plan_cycle").fetchone()[0] == before["plan_cycle"]
+    finally:
+        con.close()
+    _migrate(url, "head")
+    con = sqlite3.connect(db)
+    try:
+        assert con.execute("select count(*) from kn_actor").fetchone()[0] == 0  # perdu au retour arrière (sauvegarde requise)
+        assert con.execute("select count(*) from plan_cycle").fetchone()[0] == before["plan_cycle"]
+    finally:
+        con.close()

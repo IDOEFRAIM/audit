@@ -581,4 +581,5 @@ class AuditRequestEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+from app.persistence import knowledge_models as _knowledge_models  # noqa: E402,F401  (etape II)
 from app.persistence import planning_models as _planning_models  # noqa: E402,F401  (enregistre les tables)

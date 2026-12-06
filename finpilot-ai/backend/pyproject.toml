@@ -42,6 +42,11 @@ ignore = ["S101"]
 "app/planning/*" = ["E501"]
 "app/api/planning.py" = ["E501"]
 "app/persistence/planning_models.py" = ["E501"]
+# Étape II (prise de connaissance) : même convention (prose française dans les référentiels et messages).
+"app/knowledge/*" = ["E501"]
+"tests/test_knowledge_structure.py" = ["S", "E501", "F811", "E731"]  # fixtures importées puis utilisées comme paramètres
+"app/api/knowledge.py" = ["E501"]
+"app/persistence/knowledge_models.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"

@@ -17,6 +17,7 @@ from app.api.dossiers import router as dossiers_router
 from app.api.health import router as health_router
 from app.api.imports import router as imports_router
 from app.api.investigations import router as investigations_router
+from app.api.knowledge import router as knowledge_router
 from app.api.planning import router as planning_router
 from app.api.reports import router as reports_router
 from app.core.config import get_settings
@@ -51,6 +52,7 @@ def create_app() -> FastAPI:
     app.include_router(audit_method_router, prefix="/api")
     app.include_router(documents_router, prefix="/api")
     app.include_router(planning_router, prefix="/api")
+    app.include_router(knowledge_router, prefix="/api")
     return app
 
 

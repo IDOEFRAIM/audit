@@ -19,6 +19,7 @@ import { CycleWorkspace } from "./cycles-workspace";
 import { FindingsTab, MisstatementsTab } from "./findings-tabs";
 import { ControlsTab, FollowupTab, KnowledgeTab, StepStrip } from "./method-tabs";
 import { PlanView } from "./plan-view";
+import { UnderstandingView } from "./understanding-view";
 import { PlanningTab } from "./planning-tab";
 import { RequestsView } from "./requests-view";
 import { SummaryTab } from "./summary-tab";
@@ -28,13 +29,14 @@ const DISCLAIMER =
   "Outil d'aide à l'audit : les tests dépistent des points à examiner ; seules les conclusions saisies par l'auditeur engagent la mission. Aucune assurance ni conformité réglementaire n'est affirmée ; seuils de travail non normatifs.";
 
 export type AuditTab =
-  | "plan" | "planning" | "knowledge" | "controls" | "cycles" | "bank" | "requests" | "versions" | "misstatements" | "findings" | "summary" | "followup";
+  | "plan" | "planning" | "understanding" | "knowledge" | "controls" | "cycles" | "bank" | "requests" | "versions" | "misstatements" | "findings" | "summary" | "followup";
 
 /** Écrans de la démarche : titre, sous-titre et adresse. Le programme et les travaux sont dans « cycles ». */
 export const AUDIT_SCREENS: Record<AuditTab, { title: string; subtitle: string; href: string; phase: number }> = {
   plan: { title: "Dossier de planification", subtitle: "Périmètre, objectifs, risques majeurs, calendrier et équipe : les cinq modules de la planification, reliés entre eux. Les propositions de l'assistant restent à valider.", href: "/audit/plan", phase: 1 },
   planning: { title: "Planification & Seuils", subtitle: "Repère de seuil, seuils de signification et de travail, périodes de balance.", href: "/audit/planification", phase: 1 },
-  knowledge: { title: "Prise de connaissance", subtitle: "Sections rédigées par l'auditeur : activité, organisation, environnement, systèmes, parties liées, audit précédent, risques.", href: "/audit/connaissance", phase: 2 },
+  understanding: { title: "Dossier de prise de connaissance", subtitle: "Étape II : fiche de l'entité, organisation, entretiens, observations, procédures et processus, avec leurs preuves. Le logiciel structure ; l'auditeur observe, juge et valide.", href: "/audit/prise-de-connaissance", phase: 2 },
+  knowledge: { title: "Prise de connaissance (notes libres)", subtitle: "Sections rédigées par l'auditeur : activité, organisation, environnement, systèmes, parties liées, audit précédent, risques.", href: "/audit/connaissance", phase: 2 },
   controls: { title: "Contrôle interne", subtitle: "Risques et contrôles saisis par l'auditeur, avec l'appréciation de la conception et du fonctionnement.", href: "/audit/controle-interne", phase: 3 },
   cycles: { title: "Contrôle des cycles", subtitle: "Cycle et feuille maîtresse à gauche ; programme de travail, feuilles de travail et échantillons du cycle choisi à droite.", href: "/audit/cycles", phase: 4 },
   bank: { title: "Rapprochement bancaire", subtitle: "Relevé de la banque pointé avec le compte 52x du journal : pointages confirmés, éléments expliqués et écarts non expliqués.", href: "/audit/rapprochement", phase: 4 },
@@ -212,6 +214,7 @@ function Screen({ orgId, e, tab }: { orgId: string; e: AuditEngagement; tab: Aud
       {tab === "bank" && <BankView base={base} open={open} author={author} />}
       {tab === "misstatements" && <MisstatementsTab base={base} open={open} author={author} />}
       {tab === "findings" && <FindingsTab base={base} open={open} author={author} />}
+      {tab === "understanding" && <UnderstandingView base={base} open={open} author={author} />}
       {tab === "knowledge" && <KnowledgeTab base={base} open={open} author={author} />}
       {tab === "controls" && <ControlsTab base={base} open={open} author={author} />}
       {tab === "followup" && <FollowupTab base={base} author={author} />}
