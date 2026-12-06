@@ -1,0 +1,270 @@
+{
+ "sahel": {
+  "dashboard": {
+   "pending_sync": {
+    "new": 0,
+    "changed": 0,
+    "missing": 0,
+    "total": 0
+   },
+   "risks": {
+    "total": 2,
+    "with_objective": 1,
+    "with_control": 1
+   },
+   "objectives": {
+    "retained": 1
+   },
+   "controls": {
+    "total": 1,
+    "by_review_state": {
+     "draft": 1
+    },
+    "by_identification": {
+     "identified": 1
+    },
+    "by_type": {
+     "unknown": 1
+    },
+    "by_mode": {
+     "unknown": 1
+    },
+    "design_not_assessed": 1,
+    "implementation_not_verified": 1,
+    "operating_not_tested": 1
+   },
+   "candidates": {
+    "by_state": {
+     "candidate": 30,
+     "linked": 3
+    },
+    "by_kind": {
+     "process_node": 5,
+     "procedure_step": 7,
+     "observation": 1,
+     "interview": 18,
+     "system": 2
+    },
+    "by_source_state": {
+     "up_to_date": 32,
+     "modified": 1
+    },
+    "unlinked_source_changes": 0
+   },
+   "legacy": {
+    "total": 0,
+    "pending": 0,
+    "resumed": 0,
+    "rejected": 0,
+    "positive_historical": 0
+   },
+   "gap_counts": {
+    "risk_no_objective": 1,
+    "risk_no_control": 1,
+    "control_no_frequency": 1,
+    "control_source_alert": 1,
+    "control_not_validated": 1
+   }
+  },
+  "alerts": [
+   {
+    "state": "modified",
+    "state_label": "Source modifiée",
+    "control": "Triple rapprochement facture, bon de commande et bon de réception avant paiement",
+    "label": "Manuel de procédures d'achat (v2) › étape 4"
+   }
+  ],
+  "controls": [
+   {
+    "title": "Triple rapprochement facture, bon de commande et bon de réception avant paiement",
+    "version": 1,
+    "mode": "unknown",
+    "origins": [
+     [
+      "procedure_step",
+      "planned",
+      "modified"
+     ],
+     [
+      "observation",
+      "observed",
+      "up_to_date"
+     ],
+     [
+      "interview",
+      "declared",
+      "up_to_date"
+     ]
+    ],
+    "design": "not_assessed",
+    "implementation": "not_verified",
+    "operating": "not_tested",
+    "review": "draft",
+    "affected_cycles": [
+     "purchases"
+    ],
+    "systems": []
+   }
+  ],
+  "matrix_process_groups": [
+   {
+    "label": "Sans processus",
+    "controls": [
+     "Triple rapprochement facture, bon de commande et bon de réception avant paiement"
+    ]
+   }
+  ],
+  "matrix_risks_with_control": [
+   "Règlement de marchandises non réceptionnées"
+  ]
+ },
+ "atelier": {
+  "dashboard": {
+   "pending_sync": {
+    "new": 0,
+    "changed": 0,
+    "missing": 0,
+    "total": 0
+   },
+   "risks": {
+    "total": 11,
+    "with_objective": 1,
+    "with_control": 1
+   },
+   "objectives": {
+    "retained": 1
+   },
+   "controls": {
+    "total": 2,
+    "by_review_state": {
+     "draft": 2
+    },
+    "by_identification": {
+     "identified": 2
+    },
+    "by_type": {
+     "unknown": 2
+    },
+    "by_mode": {
+     "unknown": 1,
+     "automatic": 1
+    },
+    "design_not_assessed": 2,
+    "implementation_not_verified": 2,
+    "operating_not_tested": 2
+   },
+   "candidates": {
+    "by_state": {
+     "linked": 6,
+     "candidate": 8
+    },
+    "by_kind": {
+     "process_node": 3,
+     "procedure_step": 3,
+     "interview": 4,
+     "system": 4
+    },
+    "by_source_state": {
+     "up_to_date": 14
+    },
+    "unlinked_source_changes": 0
+   },
+   "legacy": {
+    "total": 0,
+    "pending": 0,
+    "resumed": 0,
+    "rejected": 0,
+    "positive_historical": 0
+   },
+   "gap_counts": {
+    "risk_no_objective": 10,
+    "risk_no_control": 10,
+    "control_no_frequency": 2,
+    "control_not_validated": 2,
+    "control_no_evidence": 1
+   }
+  },
+  "alerts": [],
+  "controls": [
+   {
+    "title": "Sortie de matières uniquement sur ordre de fabrication",
+    "version": 1,
+    "mode": "unknown",
+    "origins": [
+     [
+      "procedure_step",
+      "planned",
+      "up_to_date"
+     ],
+     [
+      "interview",
+      "declared",
+      "up_to_date"
+     ]
+    ],
+    "design": "not_assessed",
+    "implementation": "not_verified",
+    "operating": "not_tested",
+    "review": "draft",
+    "affected_cycles": [
+     "inventory"
+    ],
+    "systems": []
+   },
+   {
+    "title": "Blocage automatique des sorties supérieures au stock (GPAO)",
+    "version": 1,
+    "mode": "automatic",
+    "origins": [
+     [
+      "process_node",
+      "observed",
+      "up_to_date"
+     ],
+     [
+      "procedure_step",
+      "planned",
+      "up_to_date"
+     ],
+     [
+      "interview",
+      "declared",
+      "up_to_date"
+     ],
+     [
+      "system",
+      "declared",
+      "up_to_date"
+     ]
+    ],
+    "design": "not_assessed",
+    "implementation": "not_verified",
+    "operating": "not_tested",
+    "review": "draft",
+    "affected_cycles": [
+     "inventory"
+    ],
+    "systems": [
+     "a650e33fb01d43b6966ad788f9783731"
+    ]
+   }
+  ],
+  "matrix_process_groups": [
+   {
+    "label": "Sans processus",
+    "controls": [
+     "Sortie de matières uniquement sur ordre de fabrication"
+    ]
+   },
+   {
+    "label": "Production — de l'ordre de fabrication au produit fini",
+    "controls": [
+     "Blocage automatique des sorties supérieures au stock (GPAO)"
+    ]
+   }
+  ],
+  "matrix_risks_with_control": [
+   "Consommations de matières non rattachées à une production"
+  ]
+ }
+}

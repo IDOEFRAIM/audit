@@ -36,7 +36,7 @@ describe("navigation en paniers", () => {
       "Mission & Cadrage", "Planification & Risques", "Contrôle des Cycles", "Synthèse & Supervision", "Rapports & Clôture",
     ]);
     expect(PANIERS[1].items.map((i) => i.label)).toEqual([
-      "Dossier de planification", "Dossier de prise de connaissance", "Prise de connaissance (notes libres)", "Vue d'ensemble & Diagnostic", "Planification & Seuils", "Contrôle interne", "Investigations",
+      "Dossier de planification", "Dossier de prise de connaissance", "Prise de connaissance (notes libres)", "Vue d'ensemble & Diagnostic", "Planification & Seuils", "Contrôle interne", "Évaluation du contrôle interne", "Investigations",
     ]);
     expect(PANIERS[0].items.map((i) => i.label)).toEqual(["Accueil de la mission", "Dossiers & Paramètres", "Imports", "Versions de balance", "Documents"]);
     expect(PANIERS[2].items.map((i) => i.label)).toEqual(["Contrôle des cycles", "Rapprochement bancaire", "Pièces & circularisation"]);

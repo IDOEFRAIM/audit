@@ -10,6 +10,7 @@ from app.api.audit_requests import router as audit_requests_router
 from app.api.audit_versions import router as audit_versions_router
 from app.api.audit_work import router as audit_work_router
 from app.api.classification import router as classification_router
+from app.api.control import router as control_router
 from app.api.demo import router as demo_router
 from app.api.diagnostics import router as diagnostics_router
 from app.api.documents import router as documents_router
@@ -53,6 +54,7 @@ def create_app() -> FastAPI:
     app.include_router(documents_router, prefix="/api")
     app.include_router(planning_router, prefix="/api")
     app.include_router(knowledge_router, prefix="/api")
+    app.include_router(control_router, prefix="/api")
     return app
 
 

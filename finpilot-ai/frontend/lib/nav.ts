@@ -29,6 +29,7 @@ export const PANIERS: readonly Panier[] = [
       { label: "Vue d'ensemble & Diagnostic", href: "/revue-analytique" },
       { label: "Planification & Seuils", href: "/audit/planification" },
       { label: "Contrôle interne", href: "/audit/controle-interne" },
+      { label: "Évaluation du contrôle interne", href: "/audit/evaluation-controle" },
       { label: "Investigations", href: "/investigations" },
     ],
   },
