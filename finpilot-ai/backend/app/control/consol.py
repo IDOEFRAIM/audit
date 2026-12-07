@@ -30,6 +30,16 @@ NOTE = (
 )
 
 
+KIND_FR = {"design": "de conception", "implementation": "de mise en œuvre", "functioning": "de fonctionnement", "sod": "de séparation des tâches", "authorization": "des autorisations", "it": "informatique", "it_auto": "informatique (automatisme)"}
+
+
+def _result_label(kind: str, result: str) -> str:
+    """Libelle lisible du resultat d'une appreciation (jamais la valeur technique brute)."""
+    from app.control import assess
+
+    return str(assess.RESULTS.get(kind, {}).get(result, result.replace("_", " ")))
+
+
 def _item(kind: str, sid: str, category: str, label: str, detail: str | None = None, **refs: Any) -> dict[str, Any]:
     return {"source_kind": kind, "source_id": sid, "category": category, "category_label": CATEGORIES[category], "label": label, "detail": detail, "risk_ids": refs.get("risk_ids") or [], "control_ids": refs.get("control_ids") or [],
             "objective_ids": refs.get("objective_ids") or [], "process_ids": refs.get("process_ids") or [], "system_ids": refs.get("system_ids") or [], "cycle_keys": refs.get("cycle_keys") or [], "exception_ids": refs.get("exception_ids") or [],
@@ -46,9 +56,13 @@ def raw_items(session: Session, e: AuditEngagement) -> list[dict[str, Any]]:
         c = ctl.get(a.control_id)
         refs = {"risk_ids": a.risk_ids, "control_ids": [a.control_id] if a.control_id else [], "process_ids": a.process_ids, "cycle_keys": list(c.cycle_keys) if c else [], "system_ids": [(a.ext or {}).get("system_id")] if (a.ext or {}).get("system_id") else [], "evidence_ids": a.evidence_ids}
         if a.result in neg:
-            items.append(_item("assessment", a.id, "potential", f"Appréciation {a.kind} : résultat « {a.result} »", a.conclusion, **refs))
+            it_ = _item("assessment", a.id, "potential", f"Appréciation {KIND_FR.get(a.kind, a.kind)} : {_result_label(a.kind, a.result)}", a.conclusion, **refs)
+            it_["_fpl"] = f"Appréciation {a.kind} : résultat « {a.result} »"  # empreinte historique : les decisions deja prises restent rattachees
+            items.append(it_)
         elif a.result in lim:
-            items.append(_item("assessment", a.id, "limitation", f"Appréciation {a.kind} non concluante ou hors périmètre", a.conclusion, **refs))
+            it_ = _item("assessment", a.id, "limitation", f"Appréciation {KIND_FR.get(a.kind, a.kind)} non concluante ou hors périmètre", a.conclusion, **refs)
+            it_["_fpl"] = f"Appréciation {a.kind} non concluante ou hors périmètre"
+            items.append(it_)
     # tests
     for t in session.scalars(select(IcTest).where(IcTest.engagement_id == e.id, IcTest.removed_at.is_(None))):
         c = ctl.get(t.control_id)
@@ -106,7 +120,7 @@ def raw_items(session: Session, e: AuditEngagement) -> list[dict[str, Any]]:
 
 
 def _fp(it: dict[str, Any]) -> str:
-    return finding._h([it["source_kind"], it["source_id"], it["category"], it["label"], it["detail"]])  # noqa: SLF001
+    return finding._h([it["source_kind"], it["source_id"], it["category"], it.get("_fpl", it["label"]), it["detail"]])  # noqa: SLF001
 
 
 def items(session: Session, e: AuditEngagement, category: str | None = None, state: str | None = None) -> list[dict[str, Any]]:
@@ -122,7 +136,7 @@ def items(session: Session, e: AuditEngagement, category: str | None = None, sta
         dec = decisions.get((it["source_kind"], it["source_id"], fp))
         fs = by_src.get((it["source_kind"], it["source_id"]), [])
         st = "decided" if dec else ("linked" if fs else "new")
-        row = {**it, "fingerprint": fp, "state": st, "decision": {"decision": dec.decision, "label": DECISIONS[dec.decision], "note": dec.note} if dec else None, "findings": [{"id": f.id, "ref": f.ref, "qualification": f.qualification} for f in fs]}
+        row = {**{k: v for k, v in it.items() if k != "_fpl"}, "fingerprint": fp, "state": st, "decision": {"decision": dec.decision, "label": DECISIONS[dec.decision], "note": dec.note} if dec else None, "findings": [{"id": f.id, "ref": f.ref, "qualification": f.qualification} for f in fs]}
         if (not category or row["category"] == category) and (not state or row["state"] == state):
             out.append(row)
     return out
