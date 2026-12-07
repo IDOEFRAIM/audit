@@ -13,6 +13,7 @@ import { LotCTab } from "./control-lotc";
 import { AuthTab, LotDRisk, SodTab } from "./control-lotd";
 import { LotETab } from "./control-lote";
 import { LotFTab } from "./control-lotf";
+import { LotGTab } from "./control-lotg";
 import { QciTab } from "./control-qci";
 
 /**
@@ -22,7 +23,7 @@ import { QciTab } from "./control-qci";
  */
 const TABS = [
   ["dashboard", "Tableau de bord"], ["objectives", "Objectifs de contrôle"], ["candidates", "Contrôles candidats"],
-  ["registry", "Registre des contrôles"], ["matrix", "Matrice risques / contrôles"], ["qci", "Questionnaire (QCI)"], ["lotc", "Tests de conformité"], ["sod", "Séparation des tâches"], ["auth", "Autorisations et validations"], ["lotdrisk", "Risque et exports (LOT D)"], ["lote", "Contrôles informatiques"], ["lotf", "Constats et rapport"], ["legacy", "Reprise de l'historique"],
+  ["registry", "Registre des contrôles"], ["matrix", "Matrice risques / contrôles"], ["qci", "Questionnaire (QCI)"], ["lotc", "Tests de conformité"], ["sod", "Séparation des tâches"], ["auth", "Autorisations et validations"], ["lotdrisk", "Risque et exports (LOT D)"], ["lote", "Contrôles informatiques"], ["lotf", "Constats et rapport"], ["lotg", "Validation et clôture"], ["legacy", "Reprise de l'historique"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -192,6 +193,7 @@ export function ControlView({ base, open, author }: { base: string; open: boolea
       {tab === "lotdrisk" && <LotDRisk base={base} canWrite={canWrite} who={who} />}
       {tab === "lote" && <LotETab base={base} canWrite={canWrite} who={who} />}
       {tab === "lotf" && <LotFTab base={base} canWrite={canWrite} who={who} />}
+      {tab === "lotg" && <LotGTab base={base} canWrite={canWrite} who={who} />}
       {tab === "legacy" && <Legacy base={base} canWrite={canWrite} who={who} />}
     </div>
   );

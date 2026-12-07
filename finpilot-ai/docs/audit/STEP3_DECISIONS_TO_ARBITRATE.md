@@ -63,3 +63,15 @@ Ce document remplace la liste « décisions à arbitrer ». **Il conserve l'hist
 
 ## 4. Points qui ne relèvent pas d'un arbitrage (contraintes permanentes)
 Aucun LLM ni agent ; aucun second registre de risques, d'acteurs ou de documents ; aucune conformité normative ni validation professionnelle affirmée ; pas d'implémentation des étapes IV à VII ; pas de déploiement sur le pilote ; aucun commit ni push sans autorisation spécifique ; Warimara inchangé.
+
+## 5. Suivi des arbitrages à la clôture de l'étape III (LOT G)
+| # | Statut | Où |
+|---|---|---|
+| D1, D3, D4, D5, D6, D7, D8, D9, D10, D12, D13, D14, D15, D17, D20 | **Réalisés selon les rapports des lots A à F** (non réexaminés point par point au LOT G ; la suite de tests complète passe) | lots A à F |
+| D2 | **Réalisé** : reprise assistée (LOT A) ; état de la reprise par mission en lecture (`legacy-status`, LOT G) ; aucune table supprimée, aucune ancienne appréciation convertie | A / G |
+| D11 | **Réalisé** : `AuditFinding` n'est écrit qu'à la communication explicite | F |
+| D16 | **Non réalisé volontairement** : authentification, identités et rôles — proposition rédigée dans `STEP3_RESIDUAL_BACKLOG.md` (B1) ; **à arbitrer avant tout usage professionnel** | — |
+| D18 | **Partiellement** : R12 traité au lot A ; R10 et R13 prévus aux lots C et E (statut à reconfirmer dans les rapports de ces lots) ; reste du backlog étape II non repris ici | A, C, E |
+| D19 | **Réalisé** : validation par cycle (`ic_cycle_validation`, réutilise `ic_cycle_conclusion`), contrôle partagé compté une fois, cycles touchés identifiés, réouverture ciblée | A / G |
+| Nouveau | **À arbitrer** : granularité de la détection de modification des preuves (synchronisations) — acceptée telle quelle pour l'étape IV, voir A1 | G |
+| Nouveau | **À arbitrer** : exports (PDF/Excel) de l'instantané de clôture | G |

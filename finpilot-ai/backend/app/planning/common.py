@@ -184,6 +184,12 @@ def ids_in_mission(session: Session, model: Any, ids: list[str], e: AuditEngagem
         if r is None or r.engagement_id != e.id:
             raise ValidationFailure(f"{what} : « {i} » n'appartient pas à cette mission.")
         out.append(i)
+    if out and getattr(model, "__tablename__", "") == "kn_evidence":
+        from app.control import (
+            evid,  # import local : fixe la version de preuve citee au moment de la citation (LOT G)
+        )
+
+        evid.sync(session, e)
     return out
 
 

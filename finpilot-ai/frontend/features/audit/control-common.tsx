@@ -36,7 +36,7 @@ export const CTYPE: Record<string, string> = { preventive: "Préventif", detecti
 export const MODE: Record<string, string> = { manual: "Manuel", automatic: "Automatique", system_dependent: "Manuel dépendant d'un système", unknown: "Mode non déterminé" };
 export const BASIS: Record<string, string> = { planned: "Prévu", declared: "Déclaré", observed: "Observé", documented: "Documenté", historical: "Historique" };
 export const REVIEW: Record<string, string> = { draft: "Brouillon", in_review: "En revue", validated: "Validé", reopened: "Rouvert" };
-export const CYC: Record<string, string> = { purchases: "Achats", sales: "Ventes", treasury: "Trésorerie", payroll: "Paie", taxes: "Fiscalité", accounting: "Comptabilité", inventory: "Stocks", fixed_assets: "Immobilisations" };
+export const CYC: Record<string, string> = { purchases: "Achats", sales: "Ventes", treasury: "Trésorerie", payroll: "Paie", taxes: "Fiscalité", accounting: "Comptabilité", debt: "Emprunts et financement", equity: "Capitaux propres", financial: "Charges et produits financiers", other_third: "Autres tiers", other_pl: "Autres charges et produits", provisions: "Provisions", closing: "Clôture et états financiers", inventory: "Stocks", fixed_assets: "Immobilisations" };
 export const cyc = (k: unknown) => CYC[s(k, "")] ?? s(k);
 
 export function SourceBadge({ state, label }: { state: unknown; label?: unknown }) {

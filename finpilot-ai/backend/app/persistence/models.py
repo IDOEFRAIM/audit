@@ -587,4 +587,5 @@ from app.persistence import lotc_models as _lotc_models  # noqa: E402,F401  (eta
 from app.persistence import lotd_models as _lotd_models  # noqa: E402,F401  (etape III, LOT D)
 from app.persistence import lote_models as _lote_models  # noqa: E402,F401  (etape III, LOT E)
 from app.persistence import lotf_models as _lotf_models  # noqa: E402,F401  (etape III, LOT F)
+from app.persistence import lotg_models as _lotg_models  # noqa: E402,F401  (etape III, LOT G)
 from app.persistence import planning_models as _planning_models  # noqa: E402,F401  (enregistre les tables)
