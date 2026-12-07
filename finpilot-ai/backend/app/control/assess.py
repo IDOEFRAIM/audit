@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import service as svc
+from app.control import evid
 from app.control import qci_sources as qs
 from app.control import registry as rg
 from app.core.errors import ConflictError, ValidationFailure
@@ -421,7 +422,8 @@ def stale_reasons(session: Session, e: AuditEngagement, a: IcAssessment) -> dict
         out["control_version_changed"] = True
         out["current_control_version"] = control.version
     out["alerts"] = qs.source_alerts(session, e, a.source_refs or [])
-    out["stale"] = bool(out["control_version_changed"] or out["alerts"] or out["control_removed"])
+    out["evidence_reasons"] = evid.stale_reasons_for(session, e, "assessment", a.id)  # version de preuve fixee ≠ version courante (reexamen explicite requis)
+    out["stale"] = bool(out["control_version_changed"] or out["alerts"] or out["control_removed"] or out["evidence_reasons"])
     return out
 
 
@@ -503,6 +505,7 @@ def reconfirm(
         author,
         justification=just,
     )
+    evid.acknowledge_reconfirmation(session, e, "assessment", a.id, author, just)
     session.commit()
     return a
 

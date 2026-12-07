@@ -533,6 +533,7 @@ def _snapshot(session: Session, e: AuditEngagement, x: IcFinding) -> dict[str, A
     if (snap["cause"] or {}).get("state") in {"supposed", "to_deepen", "unknown"}:
         snap["cause"] = {"state": snap["cause"].get("state"), "text": None}  # une hypothèse n'apparaît jamais comme cause établie
     snap["recommendations"] = [{"ref": r["ref"], "text": r["text"], "action": r["action"], "service": r["service"], "priority": r["priority"], "owner_proposed": r["owner_proposed"], "due_proposed": r["due_proposed"], "response": {k: r["response"].get(k) for k in ("state", "state_label", "comments", "owner", "due", "date")}} for r in d["recommendations"]]
+    snap["evidence_refs"] = evid.refs_of(session, e, d["evidence_ids"])  # version de chaque preuve au moment de la communication (le contenu d'un ancien document n'est pas conserve)
     snap["snapshot_at"] = cm.now().isoformat()
     return snap
 

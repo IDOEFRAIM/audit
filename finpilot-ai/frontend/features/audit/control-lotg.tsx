@@ -30,7 +30,7 @@ export function useGCall(base: string) {
 }
 
 const VSTATE: Record<string, string> = { draft: "En préparation", in_review: "Soumis à revue", to_fix: "À corriger", validated: "Validé", reopened: "Réouvert", to_review: "À revoir après modification" };
-const TABS = [["dashboard", "Tableau de bord"], ["cycles", "Validation des cycles"], ["closure", "Clôture de l'étape III"], ["evidence", "Historique des preuves"]] as const;
+const TABS = [["dashboard", "Tableau de bord"], ["cycles", "Validation des cycles"], ["closure", "Clôture de l'étape III"], ["evidence", "Preuves : alertes et historique"]] as const;
 
 function Note({ children }: { children: React.ReactNode }) {
   return <p className="rounded border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700">{children}</p>;
@@ -117,6 +117,8 @@ function Closure({ base, canWrite, who }: CP) {
   const [cycles, setCycles] = useState<string[]>([]);
   const sc = useG(base, "scope");
   const [lim, setLim] = useState("");
+  const dl = useG(base, "deliverables");
+  const lg = useG(base, "legacy-status");
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
   const rd = obj(obj(q.data).readiness);
@@ -139,6 +141,16 @@ function Closure({ base, canWrite, who }: CP) {
           </div>
         )}
       </Card>
+      <Card data-testid="lotg-deliverables">
+        <CardTitle>Livrables : matrice et rapport</CardTitle>
+        <p className="text-xs">Matrice : {s(obj(obj(dl.data).matrix).label)} · Rapport : {s(obj(obj(dl.data).report).label)}</p>
+        {canWrite && <Button size="sm" onClick={() => call.mutate({ path: "matrix/review", json: { author: who, note: note || "Matrice revue dans son état courant, sans présumer de l'efficacité." } })}>Enregistrer la revue de la matrice</Button>}
+      </Card>
+      <Card data-testid="lotg-legacy">
+        <CardTitle>Registre consolidé et anciennes saisies (AuditControl) <Badge>{s(obj(lg.data).mode_label)}</Badge></CardTitle>
+        <p className="text-xs">Anciennes saisies : {s(obj(lg.data).legacy_controls)} · Contrôles du registre : {s(obj(lg.data).registry_controls)} · Écritures AuditControl : {obj(lg.data).legacy_writes_blocked ? "bloquées (consultation seule)" : "autorisées"}</p>
+        {canWrite && !obj(lg.data).legacy_writes_blocked && <Button size="sm" onClick={() => call.mutate({ path: "legacy/adopt", json: { author: who, reason: note } })}>Adopter le registre consolidé (non révocable)</Button>}
+      </Card>
       {canWrite && (
         <Card>
           <input className={fieldClass} aria-label="Note de clôture ou motif de réouverture" placeholder="Note de clôture / motif de réouverture (15 caractères au moins)" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -158,6 +170,50 @@ function Closure({ base, canWrite, who }: CP) {
         {!rows(obj(q.data).history).length ? <EmptyBox>Aucune clôture.</EmptyBox> : rows(obj(q.data).history).map((h) => <p key={s(h.id)} className="text-xs">#{s(h.seq)} {s(h.kind) === "closed" ? "Clôture" : "Réouverture"} — {s(h.author)} — {s(h.reason)} {h.snapshot_hash ? `— ${s(h.snapshot_hash)} (${s(h.immutable_check)})` : ""}</p>)}
       </Card>
       {call.error && <ErrorBox error={call.error} />}
+    </div>
+  );
+}
+
+function AlertRow({ base, p, canWrite, who }: { base: string; p: Record<string, unknown>; canWrite: boolean; who: string }) {
+  const call = useGCall(base);
+  const [dec, setDec] = useState("maintained");
+  const [why, setWhy] = useState("");
+  const [impact, setImpact] = useState("");
+  const [again, setAgain] = useState(false);
+  const diff = useQuery({ queryKey: ["ic", base, "lotg", "diff", s(p.holder_id), s(p.evidence_id)], queryFn: () => api(`${base}/control/lotg/evidence-differences?holder_kind=${s(p.holder_kind)}&holder_id=${s(p.holder_id)}&evidence_id=${s(p.evidence_id)}`, looseAny) });
+  const lost = s(p.state) !== "modified";
+  return (
+    <Card data-testid="evidence-alert">
+      <CardTitle>{s(p.evidence)} <Badge>{s(p.state_label)}</Badge></CardTitle>
+      <p className="text-xs">Travail : {s(p.holder_label)} · Version fixée par le travail : {s(p.pinned_seq, "non rangée")} ({s(p.pin_basis)}){obj(p.last_review).label ? ` · Dernière décision : ${s(obj(p.last_review).label)}` : " · Aucun réexamen"}</p>
+      {rows(obj(diff.data).differences).map((d, i) => <p key={i} className="text-xs">Différence — {s(d.label)} : {d.field === null || d.field === undefined ? s(d.note) : `« ${s(d.before, "non conservé")} » → « ${s(d.after, "—")} »${d.note ? ` (${s(d.note)})` : ""}`}</p>)}
+      <p className="text-xs">Travaux concernés : {rows(obj(obj(diff.data).impacted).assessments).length} appréciation(s), {rows(obj(obj(diff.data).impacted).tests).length} test(s), {rows(obj(obj(diff.data).impacted).controls).length} contrôle(s), {rows(obj(obj(diff.data).impacted).findings).length} constat(s)</p>
+      {canWrite && (
+        <div className="space-y-1">
+          <select className={fieldClass} aria-label="Décision de réexamen" value={dec} onChange={(e) => setDec(e.target.value)}>
+            {[["maintained", "Conclusion maintenue (justification)"], ["to_modify", "Conclusion à modifier"], ["more_work", "Travaux complémentaires nécessaires"], ["unusable", "Preuve devenue inutilisable"], ["postponed", "Réexamen reporté"]].filter(([k]) => !(lost && k === "maintained")).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <input className={fieldClass} aria-label="Justification du réexamen" placeholder="Justification (15 caractères au moins)" value={why} onChange={(e) => setWhy(e.target.value)} />
+          <input className={fieldClass} aria-label="Impact apprécié" placeholder="Impact apprécié sur la conclusion" value={impact} onChange={(e) => setImpact(e.target.value)} />
+          <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} />Nouvelle revue nécessaire</label>
+          <Button size="sm" onClick={() => call.mutate({ path: "evidence-reexamine", json: { author: who, holder_kind: p.holder_kind, holder_id: p.holder_id, evidence_id: p.evidence_id, decision: dec, justification: why, impact, needs_review: again } })}>Enregistrer le réexamen</Button>
+          {call.error && <ErrorBox error={call.error} />}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function EvidenceAlerts({ base, canWrite, who }: CP) {
+  const q = useG(base, "evidence-alerts");
+  if (q.isLoading) return <Loading />;
+  if (q.error) return <ErrorBox error={q.error} />;
+  const st = obj(obj(q.data).status);
+  return (
+    <div className="space-y-2" data-testid="lotg-evidence-alerts">
+      <Note>Une sauvegarde ordinaire d&apos;un travail n&apos;acquitte jamais une alerte : seul un réexamen explicite et motivé le fait. Une preuve supprimée ou inaccessible ne peut pas être reconfirmée comme disponible.</Note>
+      <p className="text-xs">Alertes : {s(st.total)} · non réexaminées : {s(st.unexamined)} · réexaminées restées ouvertes : {s(st.examined_open)}</p>
+      {!rows(obj(q.data).problems).length ? <EmptyBox>Aucune alerte de preuve.</EmptyBox> : rows(obj(q.data).problems).map((p) => <AlertRow key={`${s(p.holder_id)}-${s(p.evidence_id)}`} base={base} p={p} canWrite={canWrite} who={who} />)}
     </div>
   );
 }
@@ -189,7 +245,7 @@ export function LotGTab(p: CP) {
       {t === "dashboard" && <Dashboard base={p.base} />}
       {t === "cycles" && <Cycles {...p} />}
       {t === "closure" && <Closure {...p} />}
-      {t === "evidence" && <EvidenceHistory base={p.base} />}
+      {t === "evidence" && <><EvidenceAlerts {...p} /><EvidenceHistory base={p.base} /></>}
     </div>
   );
 }

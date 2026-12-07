@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import service as svc
+from app.control import evid
 from app.control import qci_reference as qr
 from app.control import qci_sources as qs
 from app.core.errors import ConflictError, ValidationFailure
@@ -693,6 +694,7 @@ def reconfirm(
         author,
         justification=just,
     )
+    evid.acknowledge_reconfirmation(session, e, "qci_answer", a.id, author, just)
     session.commit()
     return a
 

@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import service as svc
-from app.control import org
+from app.control import evid, org
 from app.control import pop as pp
 from app.core.errors import ConflictError, ValidationFailure
 from app.knowledge import structure as st2
@@ -382,6 +382,7 @@ def reconfirm_rule(session: Session, e: AuditEngagement, rid: str, author: str, 
         r.source_fingerprint, r.procedure_version, r.source_text, r.source_snapshot = _src_fp(flat), p.version, p.rules[r.rule_index or 0].get("text"), {k: p.rules[r.rule_index or 0].get(k) for k in st2.RULE_KEYS}
     r.version += 1
     cm.record(session, e, "ic_auth_rule", r.id, "reconfirm", None, {"version": r.version}, author, justification=why)
+    evid.acknowledge_reconfirmation(session, e, "auth_rule", r.id, author, why)
     session.commit()
     return r
 

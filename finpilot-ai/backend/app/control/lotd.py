@@ -260,6 +260,7 @@ def reconfirm_assessment(session: Session, e: AuditEngagement, aid: str, author:
     a.version += 1
     a.review_state = "in_review"
     cm.record(session, e, "ic_assessment", a.id, "reconfirm", None, None, author, justification=why)
+    evid.acknowledge_reconfirmation(session, e, "assessment", a.id, author, why)
     session.commit()
     return a
 

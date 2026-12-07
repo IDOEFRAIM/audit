@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import service as svc
-from app.control import consol, finding, lotc
+from app.control import consol, evid, finding, lotc
 from app.control import lotd as lotd_mod
 from app.core.errors import ConflictError, ValidationFailure
 from app.persistence.control_models import IcControl, IcObjective
@@ -134,6 +134,7 @@ def _weakness(session: Session, e: AuditEngagement, x: IcFinding, names: dict[st
         "scope": d["scope_text"] or "Non renseigné", "period": f"{d['period_from'] or '?'} → {d['period_to'] or '?'}", "limits": d["limits"] or "Non renseignées", "version": d["version"], "review": d["review_label"], "freshness": d["freshness"]["label"],
         "recommendations": [{"ref": r["ref"], "text": r["text"], "service": r["service"], "priority": r["priority"], "owner_proposed": r["owner_proposed"], "due_proposed": r["due_proposed"], "response_state": r["response"]["state_label"], "response_comments": r["response"].get("comments"), "accepted": r["accepted_by_management"]} for r in d["recommendations"]],
     }  # fmt: skip
+    row["evidence_refs"] = evid.refs_of(session, e, d["evidence_ids"])  # versions de preuves figees dans le rapport
     if internal:
         row["contradictions"] = d["contradictions"]
         row["qualification_note"] = d["qualification_note"]
@@ -255,7 +256,12 @@ def report_diff(session: Session, e: AuditEngagement, rid: str) -> dict[str, Any
     old_w = {w["ref"]: w for w in r.content.get("weaknesses", [])}
     new_w = {w["ref"]: w for w in cur["weaknesses"]}
     changed = [k for k in old_w if k in new_w and (old_w[k]["version"] != new_w[k]["version"] or old_w[k]["freshness"] != new_w[k]["freshness"])]
-    return {"report_id": r.id, "version": r.version, "generated_at": _iso(r.generated_at), "modified_findings": changed, "no_longer_confirmed": [k for k in old_w if k not in new_w], "newly_confirmed": [k for k in new_w if k not in old_w],
+
+    def sig(w: dict[str, Any]) -> list[Any]:
+        return [(r.get("id"), r.get("fp"), r.get("doc_sha")) for r in w.get("evidence_refs", [])]
+
+    ev_changed = [k for k in old_w if k in new_w and "evidence_refs" in old_w[k] and sig(old_w[k]) != sig(new_w[k])]
+    return {"report_id": r.id, "version": r.version, "generated_at": _iso(r.generated_at), "modified_findings": changed, "evidence_changed": ev_changed, "no_longer_confirmed": [k for k in old_w if k not in new_w], "newly_confirmed": [k for k in new_w if k not in old_w],
             "note": "Le rapport figé n'est jamais réécrit : révisez-le (nouvelle version) pour intégrer ces différences."}  # fmt: skip
 
 

@@ -107,6 +107,9 @@ def add_control(org_id: str, aid: str, body: ControlIn, db: Db) -> dict[str, Any
     _writable(db, org_id)
     e = svc.get_engagement(db, org_id, aid)
     svc.ensure_open(e)
+    from app.control import closure
+
+    closure.ensure_legacy_writable(db, e)  # registre consolide adopte : ecritures AuditControl bloquees
     if body.cycle not in {c.key for c in work.cycles(e)}:
         raise ConflictError("Cycle inconnu pour cette mission.")
     if body.procedure_id is not None:
@@ -125,6 +128,9 @@ def patch_control(org_id: str, aid: str, cid: str, body: ControlPatch, db: Db) -
     _writable(db, org_id)
     e = svc.get_engagement(db, org_id, aid)
     svc.ensure_open(e)
+    from app.control import closure
+
+    closure.ensure_legacy_writable(db, e)  # registre consolide adopte : ecritures AuditControl bloquees
     c = mt.get_control(db, e, cid)
     data = body.model_dump(exclude_unset=True)
     if data.get("procedure_id"):

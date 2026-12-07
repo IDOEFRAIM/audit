@@ -6,8 +6,6 @@ reserves sont classees : blocages d'integrite (a corriger, jamais contournables 
 explicitement conserves) et limitations legitimes. L'instantane de cloture est IMMUABLE (empreinte) et n'est pas une copie modifiable
 des donnees metier. Cloture de l'etape III ≠ cloture definitive de la mission (blocages du programme de travail inchanges)."""
 
-import hashlib
-import json
 from collections import Counter
 from typing import Any
 
@@ -15,13 +13,20 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import service as svc
-from app.control import consol, evid, finding, lotc, report
+from app.control import consol, evid, finding, hashing, lotc, report
 from app.core.errors import ConflictError, ValidationFailure
 from app.persistence.control_models import IcControl, IcQciAnswer, IcQciItem
 from app.persistence.knowledge_models import KnEvidence, KnProcess
 from app.persistence.lotc_models import IcAssessment, IcException, IcResult, IcTest
 from app.persistence.lotf_models import IcCommunication, IcCycleConclusion, IcFinding, IcReport
-from app.persistence.lotg_models import IcClosure, IcCycleValidation, IcEvidenceVersion, IcGlobalAppraisal
+from app.persistence.lotg_models import (
+    IcClosure,
+    IcCycleValidation,
+    IcEvidenceVersion,
+    IcGlobalAppraisal,
+    IcMatrixReview,
+    IcRegistryAdoption,
+)
 from app.persistence.models import AuditControl, AuditEngagement
 from app.persistence.planning_models import PlanCycle, PlanRisk
 from app.planning import common as cm
@@ -38,7 +43,8 @@ NOTE = (
 
 
 def _h(obj: Any) -> str:
-    return hashlib.sha1(json.dumps(obj, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:40]  # noqa: S324
+    """Nouvelles empreintes : SHA-256 sur serialisation canonique (anciennes SHA-1 verifiees par `hashing.matches`)."""
+    return hashing.sha256(obj)
 
 
 def _hist(row: Any, author: str, action: str, **extra: Any) -> None:
@@ -119,8 +125,9 @@ def dossier(session: Session, e: AuditEngagement, cycle: str) -> dict[str, Any]:
         "tests": [{"id": t.id, "title": t.title, "conclusion": t.conclusion, "control_version": t.control_version, "period": [str(t.period_from), str(t.period_to)]} for t in tests], "findings": [{"id": f.id, "ref": f.ref, "qualification": f.qualification, "version": f.version} for f in fs],
         "items_by_category": dict(Counter(i["category"] for i in items)), "synthesis": syn, "conclusion": report.conclusion_out(c) if c else None,
     }  # fmt: skip
-    d["fingerprint"] = _h([[(x["id"], x["version"], x["design"], x["implementation"], x["functioning"]) for x in d["controls"]], [(t["id"], t["conclusion"], t["control_version"]) for t in d["tests"]], [(f["id"], f["version"], f["qualification"]) for f in d["findings"]],
-                           c.version if c else None, c.result if c else None, sorted((i["source_kind"], i["source_id"], i["fingerprint"]) for i in items), cycle_evidence_versions(session, e, fs, tests, cids)])  # fmt: skip
+    payload = [[(x["id"], x["version"], x["design"], x["implementation"], x["functioning"]) for x in d["controls"]], [(t["id"], t["conclusion"], t["control_version"]) for t in d["tests"]], [(f["id"], f["version"], f["qualification"]) for f in d["findings"]],
+                           c.version if c else None, c.result if c else None, sorted((i["source_kind"], i["source_id"], i["fingerprint"]) for i in items), cycle_evidence_versions(session, e, fs, tests, cids)]  # fmt: skip
+    d["fingerprint"], d["fingerprint_algo"], d["fingerprint_inputs"] = _h(payload), "sha256", payload
     return d
 
 
@@ -211,7 +218,7 @@ def validation_out(session: Session, e: AuditEngagement, cycle: str, v: IcCycleV
     state, stale = "draft", False
     if v is not None:
         state = v.state
-        if v.state == "validated" and v.validated_fp != dossier(session, e, cycle)["fingerprint"]:
+        if v.state == "validated" and not hashing.matches(v.validated_fp, dossier(session, e, cycle)["fingerprint_inputs"]):
             state, stale = "to_review", True
     return {"cycle_key": cycle, "included": bool(scope and scope["included"]), "excluded": bool(scope and scope["excluded"]), "exclusion_justification": scope["justification"] if scope and scope["excluded"] else None, "state": state, "state_label": VALIDATION_STATES[state],
             "modified_since_validation": stale, "version": v.version if v else 0, "prepared_by": v.prepared_by if v else None, "reviewer": v.reviewer if v else None, "review_note": v.review_note if v else None, "reserves": v.reserves if v else [], "history": v.history if v else [],
@@ -372,24 +379,71 @@ def status(session: Session, e: AuditEngagement) -> dict[str, Any]:
             "last_seq": last.seq if last else 0, "snapshot_hash": last.snapshot_hash if last else None, "reason": last.reason if last else None, "author": last.author if last else None}  # fmt: skip
 
 
+def matrix_fp(session: Session, e: AuditEngagement) -> str:
+    """Empreinte de la matrice (projection du dossier courant) : controles et versions, appreciations, tests, exceptions, constats, appreciations de cycle."""
+    ctl = [(c.id, c.version, lotc.control_summary(session, e, c.id)["design"]["label"], lotc.control_summary(session, e, c.id)["implementation"]["label"], lotc.control_summary(session, e, c.id)["functioning"]["label"]) for c in session.scalars(select(IcControl).where(IcControl.engagement_id == e.id, IcControl.removed_at.is_(None)))]
+    tests = [(t.id, t.version, t.conclusion, t.control_version) for t in session.scalars(select(IcTest).where(IcTest.engagement_id == e.id, IcTest.removed_at.is_(None)))]
+    exc = [(x.id, x.decision) for x in session.scalars(select(IcException).where(IcException.engagement_id == e.id, IcException.removed_at.is_(None)))]
+    fs = [(f.id, f.version, f.qualification, f.review_state) for f in session.scalars(select(IcFinding).where(IcFinding.engagement_id == e.id, IcFinding.removed_at.is_(None)))]
+    cc = [(c.cycle_key, c.version, c.result) for c in session.scalars(select(IcCycleConclusion).where(IcCycleConclusion.engagement_id == e.id, IcCycleConclusion.removed_at.is_(None)))]
+    return _h([sorted(ctl), sorted(tests), sorted(exc), sorted(fs), sorted(cc)])
+
+
+def matrix_status(session: Session, e: AuditEngagement) -> dict[str, Any]:
+    last = session.scalars(select(IcMatrixReview).where(IcMatrixReview.engagement_id == e.id, IcMatrixReview.removed_at.is_(None)).order_by(IcMatrixReview.created_at.desc())).first()
+    cur = matrix_fp(session, e)
+    state = "not_reviewed" if last is None else ("current" if last.fp == cur else "to_review")
+    return {"state": state, "label": {"not_reviewed": "Matrice non revue", "current": "Matrice revue et à jour", "to_review": "Matrice modifiée depuis la revue : à revoir"}[state], "reviewer": last.reviewer if last else None, "note": last.note if last else None, "reviewed_at": last.created_at.isoformat() if last else None}
+
+
+def review_matrix(session: Session, e: AuditEngagement, author: str, note: str | None) -> dict[str, Any]:
+    """Revue DOCUMENTEE de la matrice : enregistre l'empreinte de la projection au moment de la revue. Toute modification ulterieure du
+    dossier la rend « a revoir » ; la revue n'affirme pas l'efficacite des controles."""
+    svc.ensure_open(e)
+    why = cm.clean(note, "Note de revue de la matrice", 15)
+    session.add(IcMatrixReview(engagement_id=e.id, fp=matrix_fp(session, e), note=why, reviewer=author, created_by=author))
+    cm.record(session, e, "ic_matrix_review", e.id, "review", None, {"note": why}, author, justification=why)
+    session.commit()
+    return matrix_status(session, e)
+
+
+def report_status(session: Session, e: AuditEngagement) -> dict[str, Any]:
+    """Dernier rapport : revu documente ? conforme aux constats effectivement retenus ? (differences = modification significative apres revue)."""
+    reps = report.reports(session, e)
+    if not reps:
+        return {"state": "none", "label": "Aucun rapport généré", "ok": False, "diff": None}
+    last = max(reps, key=lambda r: (r.version, r.created_at))
+    reviewed = last.state in {"reviewed", "prepared", "communicated"}
+    d = report.report_diff(session, e, last.id)
+    differs = bool(d["modified_findings"] or d["no_longer_confirmed"] or d["newly_confirmed"] or d.get("evidence_changed"))
+    label = "Rapport non revu" if not reviewed else ("Rapport revu mais non conforme à l'état courant des constats : à réviser" if differs else "Rapport revu et conforme aux constats retenus")
+    return {"state": "current" if reviewed and not differs else ("stale" if reviewed else "not_reviewed"), "label": label, "ok": reviewed and not differs, "version": last.version, "report_state": last.state, "diff": d}
+
+
+def evidence_alert_status(session: Session, e: AuditEngagement) -> dict[str, Any]:
+    probs = evid.evidence_problems(session, e)
+    unexamined = [p for p in probs if p["last_review"] is None]
+    return {"total": len(probs), "unexamined": len(unexamined), "examined_open": len(probs) - len(unexamined), "items": [{"evidence": p["evidence"], "holder": p["holder_label"], "state": p["state_label"], "decision": (p["last_review"] or {}).get("label")} for p in probs[:50]]}
+
+
 def readiness(session: Session, e: AuditEngagement) -> dict[str, Any]:
     """Conditions de cloture technique de l'etape III (pas la cloture definitive de la mission ; communication du rapport non exigee)."""
     sc = cycle_scope(session, e)
     included = [c["cycle_key"] for c in sc if c["included"]]
     vstates = {k: validation_out(session, e, k)["state"] for k in included}
     res = reserves(session, e)
-    reps = report.reports(session, e)
     ga = global_appraisal(session, e)
+    ev_alerts, mx, rp = evidence_alert_status(session, e), matrix_status(session, e), report_status(session, e)
     conds = [
         {"key": "perimeter", "label": "Cohérence du périmètre (cycles de la planification)", "ok": bool(sc) and not any(c["plan_status"] == "to_review" for c in sc), "detail": f"{len(included)} cycle(s) inclus ; {sum(1 for c in sc if c['excluded'])} exclu(s)"},
         {"key": "integrity", "label": "Intégrité référentielle", "ok": not res["integrity_blockers"], "detail": f"{len(res['integrity_blockers'])} blocage(s)"},
         {"key": "cycles_validated", "label": "Revue des cycles inclus", "ok": bool(included) and all(s == "validated" for s in vstates.values()), "detail": "; ".join(f"{next((c['label'] for c in sc if c['cycle_key'] == k), k)} : {VALIDATION_STATES[v].lower()}" for k, v in vstates.items()) or "aucun cycle inclus"},
         {"key": "appraisal", "label": "Appréciation globale documentée", "ok": any(str(v).strip() for v in ga["content"].values()), "detail": f"version {ga['version']}"},
         {"key": "pending", "label": "Travaux en suspens traités ou explicitement conservés (réserves de cycle)", "ok": all(s == "validated" for s in vstates.values()) and bool(included), "detail": f"{len(res['pending_work'])} élément(s) ouvert(s) au niveau mission"},
-        {"key": "limitations", "label": "Limitations documentées", "ok": True, "detail": f"{len(res['legitimate_limitations'])} limitation(s) (documentées dans les appréciations de cycle)"},
-        {"key": "evidence", "label": "Cohérence et actualité des preuves et sources", "ok": not res["pending_stale_sources"], "detail": f"{len(res['pending_stale_sources'])} source(s) modifiée(s)"},
-        {"key": "matrix", "label": "Matrice des risques et contrôles disponible", "ok": bool(session.scalars(select(IcControl).where(IcControl.engagement_id == e.id, IcControl.removed_at.is_(None))).first()), "detail": "projection du registre"},
-        {"key": "report", "label": "Rapport des faiblesses disponible (version générée ; communication non exigée)", "ok": bool(reps), "detail": f"{len(reps)} version(s)"},
+        {"key": "limitations", "label": "Limitations documentées", "ok": True, "detail": f"{len(res['legitimate_limitations'])} limitation(s) visibles : " + (" ; ".join(x["label"] for x in res["legitimate_limitations"][:5]) or "aucune")},
+        {"key": "evidence", "label": "Preuves et sources : aucune modification, suppression ou inaccessibilité sans réexamen explicite", "ok": ev_alerts["unexamined"] == 0 and not res["pending_stale_sources"], "detail": f"{ev_alerts['unexamined']} alerte(s) non réexaminée(s) ; {ev_alerts['examined_open']} réexaminée(s) restée(s) ouverte(s) ; {len(res['pending_stale_sources'])} constat(s) à source modifiée"},
+        {"key": "matrix", "label": "Matrice des risques et contrôles revue et conforme à l'état courant", "ok": mx["state"] == "current", "detail": mx["label"]},
+        {"key": "report", "label": "Rapport des faiblesses revu et conforme aux constats retenus (communication non exigée)", "ok": rp["ok"], "detail": rp["label"]},
         {"key": "step4", "label": "Contrat de transmission vers l'étape IV disponible", "ok": True, "detail": "GET /control/lotg/step4-contract"},
     ]
     return {"conditions": conds, "ready": all(c["ok"] for c in conds), "state": status(session, e), "note": "Clôture technique de l'étape III ≠ clôture définitive de la mission ; la communication effective du rapport n'est pas exigée ; les blocages du programme de travail restent applicables."}
@@ -406,7 +460,7 @@ def _snapshot(session: Session, e: AuditEngagement) -> dict[str, Any]:
     cycles = {k: {"fingerprint": dossier(session, e, k)["fingerprint"], "validation": validation_out(session, e, k)["state"], "conclusion": (dossier(session, e, k)["conclusion"] or {}).get("result")} for k in included}
     res = reserves(session, e)
     return {"mission": {"id": e.id, "title": e.title, "period": f"{e.date_from} → {e.date_to}", "currency": e.currency}, "scope": {"included": included, "excluded": [c["cycle_key"] for c in sc if c["excluded"]]}, "captured_at": cm.now().isoformat(), "controls": ctl, "tests": tests,
-            "findings": fs, "reports": reps, "risks": risks, "cycles": cycles, "global_appraisal": global_appraisal(session, e)["content"], "reserves": {"pending": len(res["pending_work"]), "limitations": len(res["legitimate_limitations"])}, "evidence_versions": [(v.evidence_id, v.seq, v.kind) for v in session.scalars(select(IcEvidenceVersion).where(IcEvidenceVersion.engagement_id == e.id).order_by(IcEvidenceVersion.evidence_id, IcEvidenceVersion.seq))]}  # fmt: skip
+            "findings": fs, "reports": reps, "risks": risks, "cycles": cycles, "global_appraisal": global_appraisal(session, e)["content"], "reserves": {"pending": len(res["pending_work"]), "limitations": len(res["legitimate_limitations"])}, "limitations": [x["label"] for x in res["legitimate_limitations"]], "matrix_fp": matrix_fp(session, e), "report_status": report_status(session, e)["label"], "evidence_refs": evid.refs_of(session, e, sorted({i for h in evid.holders_of(session, e) for i in h["evidence_ids"]})), "evidence_versions": [(v.evidence_id, v.seq, v.kind) for v in session.scalars(select(IcEvidenceVersion).where(IcEvidenceVersion.engagement_id == e.id).order_by(IcEvidenceVersion.evidence_id, IcEvidenceVersion.seq))]}  # fmt: skip
 
 
 def close(session: Session, e: AuditEngagement, author: str, note: str | None) -> dict[str, Any]:
@@ -454,7 +508,7 @@ def reopen(session: Session, e: AuditEngagement, author: str, reason: str | None
 
 def closure_out(c: IcClosure) -> dict[str, Any]:
     return {"id": c.id, "seq": c.seq, "kind": c.kind, "snapshot_hash": c.snapshot_hash, "snapshot": c.snapshot, "cycles": c.cycles, "reason": c.reason, "author": c.author, "at": c.created_at.isoformat() if c.created_at else None,
-            "immutable_check": "ok" if c.kind != "closed" or _h(c.snapshot) == c.snapshot_hash else "ALTÉRÉ"}  # fmt: skip
+            "hash_algo": hashing.algo_of(c.snapshot_hash), "immutable_check": "ok" if c.kind != "closed" or hashing.matches(c.snapshot_hash, c.snapshot) else "ALTÉRÉ"}  # fmt: skip
 
 
 def closures(session: Session, e: AuditEngagement) -> list[dict[str, Any]]:
@@ -479,18 +533,56 @@ def step4_contract(session: Session, e: AuditEngagement) -> dict[str, Any]:
         "future_work": {"pending": reserves(session, e)["pending_work"][:50], "limitations": reserves(session, e)["legitimate_limitations"][:50], "uncovered_scopes": [c["cycle_key"] for c in sc if not c["included"]], "judgement_points": "Décisions de nature, calendrier, étendue des tests et tailles d'échantillon : à l'auditeur (étape IV, hors périmètre)."},
         "limits": ["Contrat de lecture : aucun test substantif, aucune décision automatique, aucun risque résiduel, aucune opinion.", "Les identités des visas sont déclaratives."], "status": base["status"],
     }  # fmt: skip
-    d["fingerprint"] = _h([d["identification"], [r["risk_id"] for r in d["risks"]], d["cycles_validation"]])
+    d["fingerprint"], d["fingerprint_algo"] = _h([d["identification"], [r["risk_id"] for r in d["risks"]], d["cycles_validation"]]), "sha256"
     return d
 
 
+def adoption(session: Session, e: AuditEngagement) -> IcRegistryAdoption | None:
+    return session.scalars(select(IcRegistryAdoption).where(IcRegistryAdoption.engagement_id == e.id, IcRegistryAdoption.removed_at.is_(None))).first()
+
+
+def ensure_legacy_writable(session: Session, e: AuditEngagement) -> None:
+    """Les ecritures `AuditControl` sont BLOQUEES pour une mission qui a explicitement adopte le registre consolide (consultation intacte).
+    Une mission ancienne non reprise conserve son fonctionnement."""
+    a = adoption(session, e)
+    if a is not None:
+        raise ConflictError("Cette mission a adopté le registre consolidé des contrôles (décision du " + a.created_at.date().isoformat() + ") : les anciennes saisies (AuditControl) restent consultables mais ne sont plus modifiables ; utilisez le registre de l'évaluation du contrôle interne.")
+
+
+def adopt_registry(session: Session, e: AuditEngagement, author: str, reason: str | None) -> dict[str, Any]:
+    """Adoption EXPLICITE du registre consolide (D2) : exige que chaque ancienne saisie soit traitee (confirmee, associee ou ecartee) ;
+    conserve un instantane haché des decisions historiques ; non revocable au LOT G. Ne convertit aucune appreciation ancienne."""
+    from app.persistence.control_models import IcCandidate
+
+    svc.ensure_open(e)
+    if adoption(session, e) is not None:
+        raise ConflictError("Cette mission a déjà adopté le registre consolidé.")
+    why = cm.clean(reason, "Motif de l'adoption du registre consolidé", 15)
+    open_c = [c for c in session.scalars(select(IcCandidate).where(IcCandidate.engagement_id == e.id, IcCandidate.kind == "legacy_control", IcCandidate.removed_at.is_(None))) if c.state == "candidate"]
+    if open_c:
+        raise ConflictError(f"Adoption refusée : {len(open_c)} ancienne(s) saisie(s) AuditControl restent à traiter (confirmer, associer à un contrôle existant ou écarter) dans la reprise de l'historique.")
+    snap = [{"id": c.id, "cycle": c.cycle, "risk": c.risk, "risk_level": c.risk_level, "control": c.control, "design": c.design, "operating": c.operating, "comment": c.comment, "procedure_id": c.procedure_id, "created_by": c.created_by, "created_at": c.created_at.isoformat()}
+            for c in session.scalars(select(AuditControl).where(AuditControl.engagement_id == e.id).order_by(AuditControl.created_at, AuditControl.id))]  # fmt: skip
+    row = IcRegistryAdoption(engagement_id=e.id, reason=why, adopted_by=author, legacy_snapshot=snap, legacy_hash=_h(snap), created_by=author)
+    session.add(row)
+    session.flush()
+    cm.record(session, e, "ic_registry_adoption", row.id, "adopt", None, {"legacy_controls": len(snap), "hash": row.legacy_hash}, author, justification=why)
+    session.commit()
+    return legacy_status(session, e)
+
+
 def legacy_status(session: Session, e: AuditEngagement) -> dict[str, Any]:
-    """Strategie D2 (information) : usages historiques d'`AuditControl`, controles du nouveau registre, decisions sur le caractere provisoire.
+    """Strategie D2 : usages historiques d'`AuditControl`, controles du nouveau registre, adoption explicite et blocage des ecritures concurrentes.
     Aucune ancienne appreciation n'est transformee en conclusion validee ; aucune table historique n'est supprimee."""
     from app.persistence.lotd_models import IcRiskBasis
 
     old = list(session.scalars(select(AuditControl).where(AuditControl.engagement_id == e.id)))
     new = session.scalars(select(IcControl).where(IcControl.engagement_id == e.id, IcControl.removed_at.is_(None))).all()
     basis = session.scalars(select(IcRiskBasis).where(IcRiskBasis.engagement_id == e.id, IcRiskBasis.removed_at.is_(None))).all()
-    mode = "legacy" if old and not new else ("new" if new and not old else ("transition" if old and new else "none"))
-    return {"mode": mode, "mode_label": {"legacy": "Mission historique (AuditControl)", "new": "Nouveau registre consolidé", "transition": "Mission en transition", "none": "Aucun contrôle saisi"}[mode], "legacy_controls": len(old), "legacy_with_design": sum(1 for a in old if a.design != "not_assessed"),
-            "registry_controls": len(new), "risk_basis_decisions": len(basis), "note": "AuditControl reste en lecture historique ; aucune ancienne appréciation n'est convertie en conclusion professionnelle validée ; aucune table historique n'est supprimée."}  # fmt: skip
+    a = adoption(session, e)
+    mode = "adopted" if a is not None else ("legacy" if old and not new else ("new" if new and not old else ("transition" if old and new else "none")))
+    return {"mode": mode, "mode_label": {"adopted": "Registre consolidé adopté (AuditControl en lecture seule)", "legacy": "Mission historique (AuditControl)", "new": "Nouveau registre consolidé", "transition": "Mission en transition", "none": "Aucun contrôle saisi"}[mode],
+            "legacy_controls": len(old), "legacy_with_design": sum(1 for x in old if x.design != "not_assessed"), "registry_controls": len(new), "risk_basis_decisions": len(basis),
+            "adoption": None if a is None else {"adopted_by": a.adopted_by, "reason": a.reason, "at": a.created_at.isoformat(), "legacy_hash": a.legacy_hash, "legacy_hash_ok": hashing.matches(a.legacy_hash, a.legacy_snapshot), "legacy_snapshot": a.legacy_snapshot},
+            "legacy_writes_blocked": a is not None, "reference_source": "registre consolidé (ic_control)" if a is not None else "AuditControl pour le calcul historique du risque lié au contrôle jusqu'à décision explicite (ic_risk_basis)",
+            "note": "AuditControl reste en lecture historique ; aucune ancienne appréciation n'est convertie en conclusion professionnelle validée ; aucune table historique n'est supprimée ; une mission ancienne non reprise conserve son fonctionnement."}  # fmt: skip

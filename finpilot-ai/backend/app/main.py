@@ -41,6 +41,9 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     install_error_handlers(app)
+    from app.control import evid
+
+    evid.install()  # versions de preuves fixees par les travaux (LOT G)
     app.include_router(health_router, prefix="/api")
     app.include_router(imports_router, prefix="/api")
     app.include_router(analysis_router, prefix="/api")

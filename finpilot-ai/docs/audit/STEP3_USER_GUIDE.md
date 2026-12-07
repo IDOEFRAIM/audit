@@ -22,10 +22,16 @@ Espace : **Planification & Risques › Évaluation du contrôle interne**. Le lo
 **Clôture de l'étape III** : liste des conditions (✔ / ✘). Enregistrer l'appréciation globale (zone documentée par l'auditeur, sans opinion), saisir une note, puis *Clôturer techniquement*. L'instantané et son empreinte apparaissent dans l'historique (« ok » = intact). *Rouvrir (ciblé)* : cochez les cycles concernés et saisissez le motif ; l'ancien instantané reste consultable ; une nouvelle clôture produit un nouvel instantané.
 La clôture technique n'est **pas** la clôture définitive de la mission, et la communication du rapport n'est pas exigée.
 
-**Historique des preuves** : pour chaque pièce, versions détectées (initiale, contenu modifié, document remplacé, métadonnées seules, suppression, inaccessibilité, rétablissement).
+**Preuves : alertes et historique** :
+- *Alertes* : chaque travail (appréciation, résultat, constat, réponse QCI…) retient la **version de la preuve qu'il a utilisée**. Si la preuve est modifiée, supprimée ou devient inaccessible, une alerte apparaît avec les différences constatées (champ par champ lorsque l'ancienne valeur est conservée) et les travaux concernés. **Enregistrer à nouveau le travail, corriger une faute de frappe ou consulter l'écran n'efface jamais l'alerte.**
+- *Réexamen* (décision, justification de 15 caractères au moins, impact apprécié, case « nouvelle revue nécessaire ») : conclusion maintenue · conclusion à modifier · travaux complémentaires · preuve inutilisable · reporté. Seule « conclusion maintenue » lève l'alerte, et **pas** pour une preuve supprimée ou inaccessible. Aucune conclusion historique n'est modifiée.
+- *Historique* : pour chaque pièce, versions détectées (initiale, contenu modifié, document remplacé, métadonnées seules, suppression, inaccessibilité, rétablissement). Le contenu d'un ancien fichier n'est pas conservé (seule son empreinte l'est).
+
+**Livrables et registre** (onglet « Clôture ») : *Enregistrer la revue de la matrice* (revue documentée ; toute modification ultérieure la remet « à revoir ») ; le rapport doit être **revu par une autre personne** et **conforme aux constats retenus** (révisez-le s'il est obsolète) ; *Adopter le registre consolidé* (non révocable, exige que chaque ancienne saisie AuditControl soit traitée) : les anciennes saisies restent lisibles mais ne sont plus modifiables.
 
 ## Ce qu'il faut savoir
 - « Validé » = revu dans son état documenté, pas « efficace ».
 - Les identités ne sont pas authentifiées.
+- Les empreintes (SHA-256) détectent une altération non déclarée ; ce ne sont pas des signatures électroniques.
 - Les exports de l'instantané de clôture ne sont pas encore disponibles (lecture à l'écran et via l'API `/control/lotg/closure`).
 - Contrat étape IV : `GET …/control/lotg/step4-contract` (lecture seule).

@@ -21,6 +21,10 @@ function route(path: string, opts?: { method?: string }): unknown {
   if (path.includes("lotg/cycles/purchases")) return opts?.method === "POST" ? {} : CYCLE;
   if (path.endsWith("lotg/closure")) return CLOSURE;
   if (path.endsWith("lotg/appraisal")) return { version: 0, content: {} };
+  if (path.endsWith("lotg/deliverables")) return { matrix: { label: "Matrice non revue" }, report: { label: "Rapport non revu" } };
+  if (path.endsWith("lotg/legacy-status")) return { mode_label: "Mission historique (AuditControl)", legacy_controls: 2, registry_controls: 1, legacy_writes_blocked: false };
+  if (path.endsWith("lotg/evidence-alerts")) return { status: { total: 1, unexamined: 1, examined_open: 0 }, problems: [{ holder_kind: "assessment", holder_id: "a1", evidence_id: "e1", evidence: "Fiche de rapprochement", state: "modified", state_label: "Preuve modifiée", holder_label: "Appréciation", pinned_seq: 1, pin_basis: "cited", last_review: null }] };
+  if (path.includes("lotg/evidence-differences")) return { alert: true, differences: [{ field: "description", label: "Description", before: "ancienne", after: "nouvelle" }], impacted: { assessments: [{ id: "a1" }], tests: [], controls: [] } };
   if (path.endsWith("lotg/evidence-history")) return [{ evidence_id: "e1", title: "Fiche de rapprochement", versions: [{ seq: 1, label: "Version initiale", detected_at: "2026-01-01" }, { seq: 2, label: "Métadonnées seules (sans effet sur le contenu probant)", detected_at: "2026-01-02" }] }];
   return opts?.method ? { ok: true } : [];
 }
@@ -68,9 +72,20 @@ describe("LOT G — validation et clôture", () => {
     await waitFor(() => expect(api).toHaveBeenCalledWith(`${B}/control/lotg/closure/reopen`, expect.anything(), expect.objectContaining({ json: expect.objectContaining({ cycles: ["purchases"] }) })));
   });
 
+  it("un réexamen est explicite : décision, justification, impact ; une preuve supprimée ne peut pas être reconfirmée", async () => {
+    wrap(<LotGTab base={B} canWrite who="Auditeur" />);
+    await userEvent.click(screen.getByRole("tab", { name: "Preuves : alertes et historique" }));
+    expect(await screen.findByText(/n'acquitte jamais une alerte/)).toBeTruthy();
+    expect(await screen.findByText(/« ancienne » → « nouvelle »/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Justification du réexamen"), "Lecture des différences : la conclusion reste fondée.");
+    await userEvent.type(screen.getByLabelText("Impact apprécié"), "Aucun impact sur la conclusion.");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer le réexamen" }));
+    await waitFor(() => expect(api).toHaveBeenCalledWith(`${B}/control/lotg/evidence-reexamine`, expect.anything(), expect.objectContaining({ json: expect.objectContaining({ decision: "maintained", holder_kind: "assessment", evidence_id: "e1" }) })));
+  });
+
   it("distingue les modifications de métadonnées dans l'historique des preuves", async () => {
     wrap(<LotGTab base={B} canWrite={false} who="A" />);
-    await userEvent.click(screen.getByRole("tab", { name: "Historique des preuves" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Preuves : alertes et historique" }));
     expect((await screen.findAllByText(/sans effet sur le contenu probant/)).length).toBeGreaterThan(0);
   });
 });

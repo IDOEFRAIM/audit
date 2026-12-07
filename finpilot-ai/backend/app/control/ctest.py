@@ -14,7 +14,10 @@ from sqlalchemy.orm import Session
 
 from app.audit import service as svc
 from app.audit import work
-from app.control import authrules  # LOT D : regles d'attributs specialisees (autorisations)
+from app.control import (
+    authrules,  # LOT D : regles d'attributs specialisees (autorisations)
+    evid,
+)
 from app.control import pop as pp
 from app.control import registry as rg
 from app.control import sampling as sm
@@ -1424,6 +1427,10 @@ def stale(session: Session, e: AuditEngagement, t: IcTest) -> dict[str, Any]:
         if ch:
             reasons.append("Calcul d'autorisation devenu obsolète (" + "; ".join(ch) + ") : à recalculer pour une nouvelle appréciation (l'ancien calcul est conservé).")
             break
+    for r in results_of(session, e, t.id):
+        reasons += evid.stale_reasons_for(session, e, "result", r.id)
+    for x in session.scalars(select(IcException).where(IcException.engagement_id == e.id, IcException.test_id == t.id, IcException.removed_at.is_(None))):
+        reasons += evid.stale_reasons_for(session, e, "exception", x.id)
     fp = results_fingerprint(session, e, t)
     if t.conclusion != "not_concluded" and (t.conclusion_text or {}).get("results_fingerprint") not in (
         None,

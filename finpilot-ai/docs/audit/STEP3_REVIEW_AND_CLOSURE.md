@@ -31,13 +31,29 @@ Complétude documentaire (QCI répondu, contrôles appréciés en conception, pr
 ## 5. Appréciation globale
 Texte structuré rédigé par l'auditeur (étendue des travaux, périmètres couverts, résultats, appréciations par cycle, faiblesses, compensations, limitations, contradictions, dépendances informatiques, travaux complémentaires, conséquences futures). Versionnée, historique conservé. **Aucune opinion d'audit, aucune opinion sur les états financiers.**
 
-## 6. Clôture technique de l'étape III
-Conditions : périmètre cohérent (aucun cycle « à revoir » en planification) ; intégrité référentielle ; tous les cycles inclus validés ; appréciation globale documentée ; travaux en suspens traités ou conservés (réserves de cycle) ; limitations documentées ; preuves et sources à jour ; matrice disponible ; au moins une version du rapport ; contrat étape IV disponible.
-La **communication effective** du rapport n'est **pas** exigée. La clôture de l'étape III **n'est pas** la clôture définitive de la mission : les blocages du programme de travail restent applicables.
-La clôture crée un **instantané** (contrôles, tests, constats, rapports, risques, empreintes de cycles, appréciation globale, versions de preuves) dont l'empreinte est enregistrée ; `immutable_check` signale toute altération. Ce n'est pas une copie modifiable des données métier.
+## 6. Clôture technique de l'étape III (conditions renforcées)
+Conditions (toutes requises) :
+1. **Périmètre cohérent** : aucun cycle « à revoir » en planification.
+2. **Intégrité référentielle** : aucun blocage d'intégrité — **aucune réserve administrative ne le contourne** (testé, y compris un blocage apparu après la validation d'un cycle).
+3. **Tous les cycles inclus validés** (et non « à revoir après modification »).
+4. **Appréciation globale** documentée.
+5. **Travaux en suspens** traités ou explicitement conservés (réserves de cycle).
+6. **Limitations visibles** : listées dans l'état de clôture et figées dans l'instantané.
+7. **Preuves et sources** : aucune modification, suppression ou inaccessibilité **sans réexamen explicite** ; une simple sauvegarde ne lève pas l'alerte ; les alertes réexaminées mais restées ouvertes (décision autre que « maintenue ») sont comptées à part.
+8. **Matrice revue** : revue documentée (`POST …/matrix/review`, empreinte de la projection) **et conforme à l'état courant** ; toute modification ultérieure significative (contrôle, test, exception, constat, appréciation de cycle) la remet « à revoir ».
+9. **Rapport des faiblesses revu et conforme aux constats retenus** : dernière version à l'état « revu » (ou au-delà) par une autre personne, **sans différence** avec l'état courant (faiblesses modifiées, retirées ou nouvellement confirmées, preuves modifiées). Une simple existence de rapport ne suffit plus.
+10. **Contrat de transmission** vers l'étape IV disponible.
+La **communication effective** du rapport reste **facultative**. Une appréciation **limitée** ou **impossible** correctement documentée reste admissible. La clôture de l'étape III n'est pas la clôture définitive de la mission : les blocages du programme de travail restent applicables (non modifiés par la clôture — testé).
+L'**instantané** (contrôles, tests, constats, rapports, risques, empreintes de cycles, appréciation globale, limitations, empreinte de la matrice, état du rapport, **références de preuves avec empreintes**) est haché en **SHA-256** ; les anciens instantanés SHA-1 restent vérifiables et ne sont pas réécrits. Une empreinte détecte une altération non déclarée ; ce n'est pas une signature.
 
 ## 7. Réouverture ciblée
 Motivée ; **désigne les cycles** réellement concernés (jamais tous automatiquement) ; l'ancien instantané est conservé ; la clôture suivante produit un nouvel instantané (historique : clôture, réouverture, clôture…).
 
-## 8. Reprise historique (D2)
-`GET /control/lotg/legacy-status` : usages historiques d'`AuditControl`, contrôles du registre, décisions sur le caractère provisoire. `AuditControl` reste en lecture ; aucune ancienne appréciation n'est convertie en conclusion validée ; aucune table n'est supprimée. La reprise assistée (candidats `legacy_control`) est celle du LOT A.
+## 8. Reprise historique d'`AuditControl` (D2) — adoption explicite
+- **Mission ancienne non reprise** : fonctionnement inchangé (création et modification d'`AuditControl` autorisées ; le niveau de risque lié au contrôle continue de se calculer comme avant tant qu'aucune décision `ic_risk_basis` n'est prise).
+- **Adoption explicite** (`POST …/lotg/legacy/adopt`, motif ≥ 15 caractères) : exige que **chaque ancienne saisie ait été traitée** (confirmée, associée à un contrôle existant ou écartée). Elle conserve un **instantané haché (SHA-256)** des décisions historiques et **bloque** dès lors `POST` et `PATCH` des anciens endpoints `AuditControl` (réponse 409 explicite) ; la consultation reste intacte ; le registre consolidé devient la source de référence. **Non révocable** au LOT G ; aucune ancienne appréciation n'est convertie en conclusion validée ; aucune table n'est supprimée.
+- Les anciens endpoints concernés sont `POST /audits/{id}/controls` et `PATCH /audits/{id}/controls/{cid}` (il n'existe pas de suppression d'`AuditControl` dans l'API ; vérifié).
+- Périmètre non traité : le calcul historique de `control_provisional` reste gouverné par les décisions `ic_risk_basis` (LOT D), risque par risque.
+
+## 9. Réexamen des preuves
+Voir `STEP3_PROVENANCE_AND_VERSIONING.md` §3 à §5. Une conclusion approuvée dont le fondement probant change repasse « à revoir » dès que le réexamen déclare qu'une nouvelle revue est nécessaire (ou qu'une reconfirmation motivée est faite) ; les appréciations de conception, mise en œuvre et fonctionnement (LOT C), les appréciations SoD/autorisation/IT, les résultats et exceptions de test (donc les tests) et les constats tiennent compte des alertes de preuve.

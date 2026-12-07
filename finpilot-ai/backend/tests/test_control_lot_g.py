@@ -68,6 +68,14 @@ def validated_cycle(w: W) -> dict[str, Any]:
     return pg(t, "cycles/purchases/validate", author=V, note=NOTE, reserves=keep)  # type: ignore[no-any-return]
 
 
+def review_deliverables(t: Ctx) -> None:
+    """Matrice revue (documentée) et rapport généré puis revu par une autre personne : conditions de clôture."""
+    pg(t, "matrix/review", 201, author=V, note="Matrice revue dans son état courant, sans présumer de l'efficacité.")
+    rep = pf(t, "reports", level="internal", finding_ids=[], cycle_keys=["purchases"])
+    pf(t, f"reports/{rep['id']}/transition", 200, action="submit")
+    pf(t, f"reports/{rep['id']}/transition", 200, action="approve", author=V)
+
+
 # ----------------------------------------------------------------------------------------------------------------- migration
 def test_migration_0026_is_additive_and_reversible_on_a_real_database(tmp_path: Any) -> None:
     from sqlalchemy import create_engine, inspect
@@ -235,12 +243,13 @@ def test_closure_snapshot_is_immutable_hashed_and_reopening_is_targeted(w: W) ->
     t = w.t
     validated_cycle(w)
     t.c.put(f"{lg(t)}/appraisal", json={"author": A, "limitations": "Appréciation limitée : population non vérifiée.", "scope_of_work": "Cycle achats."})
-    pf(t, "reports", level="internal", finding_ids=[], cycle_keys=["purchases"])
+    review_deliverables(t)
     rd = g(t, "closure")["readiness"]
     failed = [c["label"] for c in rd["conditions"] if not c["ok"]]
     assert rd["ready"], failed
     c1 = pg(t, "closure/close", 201, author=V, note="Clôture technique de l'étape III après revue des cycles inclus.")
-    assert c1["kind"] == "closed" and len(c1["snapshot_hash"]) == 40 and c1["immutable_check"] == "ok"
+    assert c1["kind"] == "closed" and len(c1["snapshot_hash"]) == 64 and c1["hash_algo"] == "sha256" and c1["immutable_check"] == "ok"
+    assert c1["snapshot"]["evidence_refs"] and all(len(r["fp"]) == 64 for r in c1["snapshot"]["evidence_refs"]) and "matrix_fp" in c1["snapshot"] and c1["snapshot"]["limitations"] is not None  # versions de preuves, matrice et limitations figées
     pg(t, "closure/close", 409, author=V, note="Seconde clôture sans réouverture, doit être refusée.")
     pg(t, "closure/reopen", 422, reason="Preuve complémentaire reçue, cycle à rouvrir.", cycles=[])
     pg(t, "closure/reopen", 422, reason="Preuve complémentaire reçue, cycle à rouvrir.", cycles=["inconnu"])
@@ -266,7 +275,7 @@ def test_step4_contract_is_read_only_marks_obsolete_and_changes_no_risk(w: W) ->
     include_cycle(t)
     before = ok(t.c.get(f"{base(t.o, t.aid)}/risks"))
     c = g(t, "step4-contract")
-    assert c["identification"]["mission_id"] == t.aid and len(c["fingerprint"]) == 40 and "current_vs_historical" in c["semantics"]
+    assert c["identification"]["mission_id"] == t.aid and len(c["fingerprint"]) == 64 and c["fingerprint_algo"] == "sha256" and "current_vs_historical" in c["semantics"]
     assert "inherent_level" in c["risks"][0] and "risk_id" in c["risks"][0]
     assert ok(t.c.get(f"{base(t.o, t.aid)}/risks")) == before
     assert "aucun test substantif" in " ".join(c["limits"]).lower()
@@ -301,7 +310,7 @@ def test_tampered_closure_snapshot_is_detected_by_the_hash(w: W) -> None:
     t = w.t
     validated_cycle(w)
     t.c.put(f"{lg(t)}/appraisal", json={"author": A, "limitations": "Appréciation limitée : population non vérifiée."})
-    pf(t, "reports", level="internal", finding_ids=[], cycle_keys=["purchases"])
+    review_deliverables(t)
     pg(t, "closure/close", 201, author=V, note="Clôture technique de l'étape III après revue des cycles inclus.")
     from app.persistence.db import get_session
     from app.persistence.lotg_models import IcClosure

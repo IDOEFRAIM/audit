@@ -21,7 +21,7 @@ Base = "/organizations/{org_id}/audits/{aid}/control/lotg"
 
 @router.get("/control/lotg/reference")
 def reference() -> dict[str, Any]:
-    return {"validation_states": closure.VALIDATION_STATES, "appraisal_fields": closure.APPRAISAL_FIELDS, "evidence_kinds": evid.VERSION_KINDS, "note": closure.NOTE}
+    return {"validation_states": closure.VALIDATION_STATES, "appraisal_fields": closure.APPRAISAL_FIELDS, "evidence_kinds": evid.VERSION_KINDS, "reexam_decisions": evid.DECISIONS, "note": closure.NOTE}
 
 
 @router.get(f"{Base}/dashboard")
@@ -127,3 +127,56 @@ def step4_contract(org_id: str, aid: str, db: Db) -> dict[str, Any]:
 @router.get(f"{Base}/legacy-status")
 def legacy_status(org_id: str, aid: str, db: Db) -> dict[str, Any]:
     return closure.legacy_status(db, _mission(db, org_id, aid))
+
+
+# ------------------------------------------------------------------ reexamen explicite des preuves
+@router.get(f"{Base}/evidence-alerts")
+def evidence_alerts(org_id: str, aid: str, db: Db) -> dict[str, Any]:
+    e = _mission(db, org_id, aid)
+    return {"status": closure.evidence_alert_status(db, e), "problems": evid.evidence_problems(db, e), "decisions": evid.DECISIONS}
+
+
+@router.get(f"{Base}/evidence-reviews")
+def evidence_reviews(org_id: str, aid: str, db: Db, evidence_id: str | None = None, holder_id: str | None = None) -> list[dict[str, Any]]:
+    return evid.reviews(db, _mission(db, org_id, aid), evidence_id, holder_id)
+
+
+@router.get(f"{Base}/evidence-differences")
+def evidence_differences(org_id: str, aid: str, db: Db, holder_kind: str, holder_id: str, evidence_id: str) -> dict[str, Any]:
+    """Apercu AVANT decision : version utilisee, version courante, differences, travaux concernes (lecture seule)."""
+    e = _mission(db, org_id, aid)
+    probs = evid.evidence_problems(db, e)
+    mine = [p for p in probs if p["holder_kind"] == holder_kind and p["holder_id"] == holder_id and p["evidence_id"] == evidence_id]
+    if not mine:
+        return {"alert": False, "note": "Aucune alerte pour ce travail et cette preuve."}
+    from app.persistence.knowledge_models import KnEvidence
+
+    pin = evid._pin_rows(db, e).get((mine[0]["holder_table"], holder_id, evidence_id))  # noqa: SLF001
+    ev = db.get(KnEvidence, evidence_id)
+    return {"alert": True, "problem": mine[0], "differences": evid.differences(pin, ev, db), "impacted": evid.impacts(db, e, [p for p in probs if p["evidence_id"] == evidence_id])}
+
+
+@router.post(f"{Base}/evidence-reexamine", status_code=201)
+def evidence_reexamine(org_id: str, aid: str, body: Body, db: Db) -> dict[str, Any]:
+    f = body.fields(["holder_kind", "holder_id", "evidence_id", "decision", "justification", "impact", "needs_review"])
+    return evid.reexamine(db, _mission(db, org_id, aid, True), body.author, str(f.get("holder_kind", "")), str(f.get("holder_id", "")), str(f.get("evidence_id", "")), str(f.get("decision", "")), f.get("justification"), f.get("impact"), bool(f.get("needs_review", False)))
+
+
+# ------------------------------------------------------------------ livrables : matrice et rapport
+@router.get(f"{Base}/deliverables")
+def deliverables(org_id: str, aid: str, db: Db) -> dict[str, Any]:
+    e = _mission(db, org_id, aid)
+    return {"matrix": closure.matrix_status(db, e), "report": closure.report_status(db, e)}
+
+
+@router.post(f"{Base}/matrix/review", status_code=201)
+def matrix_review(org_id: str, aid: str, body: Body, db: Db) -> dict[str, Any]:
+    f = body.fields(["note"])
+    return closure.review_matrix(db, _mission(db, org_id, aid, True), body.author, f.get("note"))
+
+
+# ------------------------------------------------------------------ adoption du registre consolide (D2)
+@router.post(f"{Base}/legacy/adopt", status_code=201)
+def legacy_adopt(org_id: str, aid: str, body: Body, db: Db) -> dict[str, Any]:
+    f = body.fields(["reason"])
+    return closure.adopt_registry(db, _mission(db, org_id, aid, True), body.author, f.get("reason"))
