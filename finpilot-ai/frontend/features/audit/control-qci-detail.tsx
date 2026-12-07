@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { DockedPanel } from "@/components/ds";
+import { ProvLink } from "@/components/provenance";
 import { ErrorBox, Loading, fieldClass } from "@/components/ui/states";
 import { type Row, s } from "./common";
 import { type CP, REVIEW, SourceBadge, cyc, obj, rows, strs, useC } from "./control-common";
@@ -88,12 +89,15 @@ function AnswerForm({ d, base, who, canWrite, k }: { d: Row; base: string; who: 
       <div className="flex flex-wrap gap-3" role="radiogroup" aria-label="Réponse">
         {Object.entries(VALUES).map(([v, l]) => <label key={v} className="inline-flex items-center gap-1 text-sm"><input type="radio" name={`value-${s(d.id)}`} disabled={disabled} checked={f.value === v} onChange={() => setF({ ...f, value: v })} />{l}</label>)}
       </div>
-      <div className="grid gap-2 md:grid-cols-3">
+      <div className="grid gap-2 md:grid-cols-[14rem_1fr]">
         <select className={fieldClass} disabled={disabled} value={f.basis} onChange={(e) => setF({ ...f, basis: e.target.value })} aria-label="Fondement de la réponse"><option value="">Fondement…</option>{Object.entries(BASES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        <select className={fieldClass} disabled={disabled} value={f.flag} onChange={(e) => setF({ ...f, flag: e.target.value })} aria-label="État de la question">{Object.entries(FLAGS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        <input className={fieldClass} disabled={disabled} placeholder="Déclarant (si déclaratif)" value={f.declared_by} onChange={(e) => setF({ ...f, declared_by: e.target.value })} aria-label="Déclarant" />
       </div>
       <textarea className="min-h-12 w-full rounded-md border border-slate-300 p-2 text-sm" disabled={disabled} placeholder="Observations de l'auditeur" value={f.observation} onChange={(e) => setF({ ...f, observation: e.target.value })} aria-label="Observations" />
+      <details className="rounded-md border border-slate-200 px-3 py-2" data-testid="answer-more">
+        <summary className="cursor-pointer select-none text-sm font-medium text-slate-700">Compléments : état, déclarant, justification, informations manquantes, liens</summary>
+        <div className="mt-2 space-y-2">
+        <select className={fieldClass} disabled={disabled} value={f.flag} onChange={(e) => setF({ ...f, flag: e.target.value })} aria-label="État de la question">{Object.entries(FLAGS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <input className={fieldClass} disabled={disabled} placeholder="Déclarant (si déclaratif)" value={f.declared_by} onChange={(e) => setF({ ...f, declared_by: e.target.value })} aria-label="Déclarant" />
       <textarea className="min-h-12 w-full rounded-md border border-slate-300 p-2 text-sm" disabled={disabled} placeholder="Justification (obligatoire pour « Non applicable »)" value={f.justification} onChange={(e) => setF({ ...f, justification: e.target.value })} aria-label="Justification" />
       <textarea className="min-h-12 w-full rounded-md border border-slate-300 p-2 text-sm" disabled={disabled} placeholder="Informations manquantes (une par ligne)" value={f.missing} onChange={(e) => setF({ ...f, missing: e.target.value })} aria-label="Informations manquantes" />
       <fieldset className="text-xs"><legend className="font-medium">Contrôles consolidés concernés (plusieurs possibles)</legend>
@@ -111,8 +115,10 @@ function AnswerForm({ d, base, who, canWrite, k }: { d: Row; base: string; who: 
           {items.map((c) => <label key={`${s(c.kind)}|${s(c.id)}`} className="mr-3 inline-flex items-center gap-1"><input type="checkbox" disabled={disabled} checked={contra.includes(`${s(c.kind)}|${s(c.id)}`)} onChange={() => tgl(contra, setContra, `${s(c.kind)}|${s(c.id)}`)} />{s(c.label)}</label>)}
         </fieldset>
       )}
+        </div>
+      </details>
       <p className="text-xs text-slate-500">Sources retenues : {chosen.size} (cochez-les dans le panneau « Informations de l&apos;étape II »).</p>
-      {canWrite && <Button size="sm" onClick={save}>Enregistrer la réponse</Button>}
+      {canWrite && <div className="sticky bottom-0 -mx-3 border-t border-slate-200 bg-white px-3 py-2"><Button size="sm" onClick={save}>Enregistrer la réponse</Button></div>}
       {call.error && <ErrorBox error={call.error} />}
       <Knowledge k={k} chosen={chosen} toggle={toggle} canWrite={canWrite && !disabled} />
     </div>
@@ -156,14 +162,10 @@ export function QciDetail({ id, base, canWrite, who, go, onClose }: CP & { id: s
   const hist = rows(a.history);
   const linked = obj(d.linked);
   return (
-    <Card data-testid="qci-detail">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone="info">{s(d.code)}</Badge><Badge>{s(d.origin_label)}</Badge><span className="text-xs text-slate-500">version {s(d.version)}{d.library_version ? ` · bibliothèque v${s(d.library_version)}` : ""}</span>
-        {d.transversal === true && <Badge tone="info">Transversale</Badge>}
-        {strs(d.cycle_keys).map((c) => <span key={c} className="text-xs text-slate-500">{cyc(c)}</span>)}
-        <span className="ml-auto flex gap-1"><Button size="sm" variant="outline" disabled={!d.previous_id} onClick={() => go(s(d.previous_id))}>← Précédente</Button><Button size="sm" variant="outline" disabled={!d.next_id} onClick={() => go(s(d.next_id))}>Suivante →</Button><Button size="sm" variant="ghost" onClick={onClose}>Fermer</Button></span>
-      </div>
-      <h3 className="mt-2 text-base font-semibold">{s(d.question)}</h3>
+    <DockedPanel title={`Question ${s(d.code)}`} subtitle={<>{s(d.origin_label)} · version {s(d.version)}{d.transversal === true ? " · transversale" : ""}{strs(d.cycle_keys).length ? ` · ${strs(d.cycle_keys).map((c) => cyc(c)).join(", ")}` : ""}</>} onClose={onClose}>
+    <div data-testid="qci-detail">
+      <div className="flex gap-1"><Button size="sm" variant="outline" disabled={!d.previous_id} onClick={() => go(s(d.previous_id))}>← Précédente</Button><Button size="sm" variant="outline" disabled={!d.next_id} onClick={() => go(s(d.next_id))}>Suivante →</Button></div>
+      <h3 className="mt-2 text-base font-semibold text-navy-900">{s(d.question)}</h3>
       {d.origin === "finpilot_proposal" && <p className="text-xs text-amber-800">Formulation proposée par FinPilot (non validée professionnellement, distincte des règles de l&apos;entité).</p>}
       {d.library_update_available === true && canWrite && <p className="text-xs text-blue-800">Une version plus récente de la bibliothèque existe (v{s(d.library_latest_version)}). <button type="button" className="underline" onClick={() => act("adopt-version", {})}>Adopter cette version</button> (la réponse devra être reconfirmée).</p>}
       {d.cycle_excluded_in_plan === true && <p className="text-xs text-amber-800">Le cycle de cette question est exclu de la planification.</p>}
@@ -185,14 +187,14 @@ export function QciDetail({ id, base, canWrite, who, go, onClose }: CP & { id: s
       )}
       {a.question_changed === true && alerts.length === 0 && <p role="alert" className="mt-2 rounded border border-amber-400 bg-amber-50 p-2 text-xs text-amber-900">La question a changé depuis la réponse (v{s(a.item_version)} → v{s(d.version)}). {canWrite && <button type="button" className="underline" onClick={() => act("reconfirm", { justification: "Question relue : la réponse reste valable." })}>Reconfirmer</button>}</p>}
       <Untagged id={id} base={base} canWrite={canWrite} who={who} theme={s(d.theme_key, "")} />
-      <div className="mt-2 grid gap-4 lg:grid-cols-2">
+      <div className="mt-3 grid gap-4">
         <AnswerForm key={`${id}-${s(a.answered_at, "none")}-${s(d.version)}`} d={d} base={base} who={who} canWrite={canWrite} k={k} />
         <div className="space-y-3">
           <section data-testid="linked-panel" className="text-xs">
             <h4 className="text-sm font-semibold">Risques et contrôles reliés</h4>
-            {rows(linked.controls).map((c) => <p key={s(c.id)}>Contrôle : <strong>{s(c.title)}</strong> (v{s(c.version)}, {REVIEW[s(c.review_state, "")] ?? s(c.review_state)})</p>)}
-            {rows(linked.risks).map((r) => <p key={s(r.id)}>Risque : {s(r.title)}</p>)}
-            {rows(linked.objectives).map((o) => <p key={s(o.id)}>Objectif de contrôle : {s(o.title)}</p>)}
+            {rows(linked.controls).map((c) => <p key={s(c.id)}>Contrôle : <strong><ProvLink kind="control" id={s(c.id)}>{s(c.title)}</ProvLink></strong> (v{s(c.version)}, {REVIEW[s(c.review_state, "")] ?? s(c.review_state)})</p>)}
+            {rows(linked.risks).map((r) => <p key={s(r.id)}>Risque : <ProvLink kind="risk" id={s(r.id)}>{s(r.title)}</ProvLink></p>)}
+            {rows(linked.objectives).map((o) => <p key={s(o.id)}>Objectif de contrôle : <ProvLink kind="objective" id={s(o.id)}>{s(o.title)}</ProvLink></p>)}
             {!rows(linked.controls).length && !rows(linked.risks).length && <p className="text-slate-500">Aucun lien (relier un contrôle ou un risque est facultatif).</p>}
             {rows(k.controls).length > 0 && <p className="mt-1 text-slate-600">Contrôles consolidés suggérés (même thème ou même cycle) : {rows(k.controls).map((c) => `${s(c.title)} [${s(c.why)}]`).join(" ; ")}</p>}
           </section>
@@ -220,6 +222,7 @@ export function QciDetail({ id, base, canWrite, who, go, onClose }: CP & { id: s
         </div>
       </div>
       {call.error && <ErrorBox error={call.error} />}
-    </Card>
+    </div>
+    </DockedPanel>
   );
 }

@@ -8,7 +8,8 @@ import { ErrorBox, Loading, fieldClass } from "@/components/ui/states";
 import { API_BASE } from "@/lib/api";
 import { s } from "./common";
 import { type CP, obj, rows, strs } from "./control-common";
-import { ABSENCE, CELL_TONE, CHECK_TYPES, CONCLUSIONS, EXC_DECISIONS, METHOD_SEL, RESULT_VALUES, useL, useLCall } from "./control-lotc-common";
+import { SheetGrid } from "./control-lotc-sheet";
+import { CHECK_TYPES, CONCLUSIONS, EXC_DECISIONS, METHOD_SEL, useL, useLCall } from "./control-lotc-common";
 
 const area = "min-h-12 w-full rounded-md border border-slate-300 p-2 text-sm";
 const TABS = [["plan", "Plan"], ["attributes", "Attributs"], ["sample", "Échantillon"], ["grid", "Feuille de test"], ["exceptions", "Exceptions"], ["summary", "Statistiques et couverture"], ["conclusion", "Conclusion et revue"]] as const;
@@ -25,26 +26,28 @@ export function TestWorkspace({ id, base, canWrite, who, onClose }: CP & { id: s
   const w = canWrite && !frozen;
   const st = obj(t.stale);
   return (
-    <Card data-testid="test-workspace">
+    <div className="space-y-2" data-testid="test-workspace">
       <div className="flex flex-wrap items-center gap-2">
-        <CardTitle>{s(t.title)}</CardTitle><Badge tone="info">Test du contrôle interne</Badge><Badge>{s(t.work_state_label)}</Badge><Badge tone={t.conclusion === "not_concluded" ? "neutral" : t.conclusion === "deficient" ? "bad" : t.conclusion === "effective" ? "ok" : "warn"}>{s(t.conclusion_label)}</Badge>
+        <Button size="sm" variant="outline" onClick={onClose}>← Programme de tests</Button>
+        <h2 className="text-sm font-semibold text-navy-900">{s(t.title)}</h2>
+        <Badge>{s(t.work_state_label)}</Badge><Badge tone={t.conclusion === "not_concluded" ? "neutral" : t.conclusion === "deficient" ? "bad" : t.conclusion === "effective" ? "ok" : "warn"}>{s(t.conclusion_label)}</Badge>
         {t.incomplete === true && <Badge tone="warn">Test incomplet</Badge>}
-        <Button size="sm" variant="ghost" className="ml-auto" onClick={onClose}>Fermer</Button>
+        <details className="ml-auto text-xs text-slate-600"><summary className="cursor-pointer select-none">Contrôle testé et programme</summary>
+          <p className="mt-1">Contrôle : {s(t.control_title)} · version testée v{s(t.control_version)} (courante v{s(t.current_control_version)}) · procédure du programme : {s(obj(t.procedure).status)} · préparé : {s(obj(t.procedure).prepared_by)} · revu : {s(obj(t.procedure).reviewed_by)}</p></details>
       </div>
-      <p className="text-xs text-slate-600">Contrôle : {s(t.control_title)} · version testée v{s(t.control_version)} (courante v{s(t.current_control_version)}) · procédure du programme : {s(obj(t.procedure).status)} · préparé : {s(obj(t.procedure).prepared_by)} · revu : {s(obj(t.procedure).reviewed_by)}</p>
-      {st.stale === true && <div role="alert" className="mt-1 rounded border border-amber-400 bg-amber-50 p-1.5 text-xs text-amber-900" data-testid="test-stale">{strs(st.reasons).join(" ")}</div>}
-      {frozen && <p className="mt-1 text-xs text-slate-600">Feuille figée (soumise à revue, revue ou conclue) : demandez une correction pour la modifier.</p>}
-      <nav className="mt-2 flex flex-wrap gap-1" aria-label="Sections du test">{TABS.map(([k, l]) => <Button key={k} size="sm" variant={tab === k ? "primary" : "outline"} onClick={() => setTab(k)}>{l}</Button>)}</nav>
-      <div className="mt-2">
+      {st.stale === true && <div role="alert" className="rounded border border-amber-400 bg-amber-50 p-1.5 text-xs text-amber-900" data-testid="test-stale">{strs(st.reasons).join(" ")}</div>}
+      {frozen && <p className="text-xs text-slate-600">Feuille figée (soumise à revue, revue ou conclue) : demandez une correction pour la modifier.</p>}
+      <nav className="flex flex-wrap gap-1" aria-label="Sections du test">{TABS.map(([k, l]) => <Button key={k} size="sm" variant={tab === k ? "primary" : "outline"} onClick={() => setTab(k)}>{l}</Button>)}</nav>
+      <div>
         {tab === "plan" && <Plan t={t} base={base} canWrite={w} who={who} />}
         {tab === "attributes" && <Attributes t={t} base={base} canWrite={w} who={who} />}
         {tab === "sample" && <Sample t={t} base={base} canWrite={w} who={who} />}
-        {tab === "grid" && <Grid id={id} base={base} canWrite={w} who={who} />}
+        {tab === "grid" && <SheetGrid id={id} base={base} canWrite={w} who={who} onConclusion={() => setTab("conclusion")} />}
         {tab === "exceptions" && <Exceptions t={t} base={base} canWrite={w} who={who} />}
         {tab === "summary" && <Summary t={t} base={base} canWrite={w} who={who} />}
         {tab === "conclusion" && <Conclusion t={t} base={base} canWrite={canWrite} who={who} />}
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -139,84 +142,6 @@ function Sample({ t, base, canWrite, who }: { t: Record<string, unknown>; base: 
           <details className="mt-1 text-xs text-slate-600"><summary>Historique de l&apos;échantillon ({rows(sd.history).length})</summary><ul className="list-disc pl-5">{rows(sd.history).map((h, i) => <li key={i}>{s(h.at).slice(0, 16)} · {s(h.by)} · {s(h.action)}{h.reason ? ` — ${s(h.reason)}` : ""}</li>)}</ul></details>
         </div>
       ) : <p className="text-xs text-slate-500">Aucun échantillon arrêté.</p>}
-    </div>
-  );
-}
-
-function Grid({ id, base, canWrite, who }: { id: string; base: string; canWrite: boolean; who: string }) {
-  const [q, setQ] = useState("");
-  const [show, setShow] = useState("");
-  const g = useL(base, `tests/${id}/grid`, { q, show });
-  const call = useLCall(base);
-  const [cell, setCell] = useState<{ ref: string; seq: number; attr: string } | null>(null);
-  const [f, setF] = useState({ value: "exception", absence: "absent", observed: "", expected: "", explanation: "", doc: "", ev: "" });
-  if (g.isLoading) return <Loading />;
-  if (g.error) return <ErrorBox error={g.error} />;
-  const d = obj(g.data);
-  const attrs = rows(d.attributes);
-  const body = rows(d.rows);
-  const send = (ref: string, seq: number, attr: string, extra: Record<string, unknown>) => call.mutate({ path: `tests/${id}/results`, method: "PUT", json: { author: who, item_ref: ref, item_seq: seq, attribute_id: attr, ...extra } }, { onSuccess: () => setCell(null) });
-  const onSelect = (ref: string, seq: number, attr: string, v: string) => {
-    if (v === "conforms" || v === "not_tested") send(ref, seq, attr, { value: v });
-    else { setCell({ ref, seq, attr }); setF({ ...f, value: v, absence: v === "cannot_test" ? "not_provided" : v === "exception" ? "absent" : "" }); }
-  };
-  const cur = cell ? obj(obj(body.find((r) => r.ref === cell.ref && r.seq === cell.seq)?.cells)[cell.attr]) : {};
-  return (
-    <div className="space-y-2" data-testid="grid-tab">
-      <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Filtres de la feuille">
-        <input className={`${fieldClass} !w-52`} placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Recherche dans la feuille" />
-        <select className={`${fieldClass} !w-52`} value={show} onChange={(e) => setShow(e.target.value)} aria-label="Filtre de la feuille"><option value="">Tous les éléments</option><option value="exceptions">Avec exception</option><option value="untested">Non testés</option><option value="cannot_test">Impossibles à tester</option></select>
-        {canWrite && <Button size="sm" variant="outline" onClick={() => call.mutate({ path: `tests/${id}/auto`, json: { author: who } })}>Appliquer les règles déterministes</Button>}
-        <a className="text-xs underline" href={`${API_BASE}${base}/control/lotc/export.xlsx?doc=sheet&test_id=${id}`}>Export Excel</a><a className="text-xs underline" href={`${API_BASE}${base}/control/lotc/export.pdf?doc=sheet&test_id=${id}`} target="_blank" rel="noreferrer">Export PDF</a>
-      </div>
-      {obj(d.stats).auto_pending ? <p className="text-xs text-amber-900">{s(obj(d.stats).auto_pending)} résultat(s) calculé(s) à confirmer ou contester.</p> : null}
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-xs" aria-label="Feuille de test">
-          <thead className="bg-slate-50 text-left text-slate-600"><tr><th className="p-1.5">Élément</th><th className="p-1.5">Date</th><th className="p-1.5">Montant</th>{attrs.map((a) => <th key={s(a.id)} className="p-1.5" title={s(a.criterion)}>{s(a.key)} · {s(a.label)}</th>)}<th className="p-1.5">Statut</th></tr></thead>
-          <tbody>
-            {body.map((r) => (
-              <tr key={`${s(r.ref)}-${s(r.seq)}`} className={`border-t ${r.has_exception === true ? "bg-red-50" : ""} ${r.status === "replaced" ? "line-through text-slate-400" : ""}`} data-testid="grid-row">
-                <td className="p-1.5 font-medium">{s(r.ref)}</td><td className="p-1.5">{s(r.date, "")}</td><td className="p-1.5">{s(r.amount, "")}</td>
-                {attrs.map((a) => {
-                  const c = obj(obj(r.cells)[s(a.id)]);
-                  const v = s(c.value, "not_tested");
-                  return (
-                    <td key={s(a.id)} className={`p-1 ${CELL_TONE[v] ?? ""}`}>
-                      <select className="w-full rounded border border-slate-300 bg-white px-1 py-0.5" disabled={!canWrite || r.status === "replaced" || c.auto_state === "computed"} value={v} aria-label={`${s(r.ref)} ${s(a.key)}`} onChange={(e) => onSelect(s(r.ref), Number(r.seq), s(a.id), e.target.value)}>
-                        {Object.entries(RESULT_VALUES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                      </select>
-                      {c.auto_state === "computed" && canWrite && <span className="block text-[10px] text-amber-800">calculé — <button type="button" className="underline" onClick={() => call.mutate({ path: `results/${s(c.id)}/confirm`, json: { author: who } })}>confirmer</button> · <button type="button" className="underline" onClick={() => { setCell({ ref: s(r.ref), seq: Number(r.seq), attr: s(a.id) }); setF({ ...f, value: "conforms", absence: "", observed: "", explanation: "" }); }}>contester</button></span>}
-                      {c.auto_state === "undetermined" && <span className="block text-[10px] text-slate-500" title={s(obj(c.auto).undetermined_reason)}>règle indéterminée</span>}
-                    </td>
-                  );
-                })}
-                <td className="p-1.5">{s(r.status)}{r.cannot_test === true ? " · impossible à tester" : ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {cell && (
-        <Card data-testid="cell-editor">
-          <CardTitle>Résultat {cell.ref} — {s(obj(attrs.find((a) => a.id === cell.attr)).label)}</CardTitle>
-          <div className="grid gap-2 md:grid-cols-3">
-            <select className={fieldClass} value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} aria-label="Résultat">{Object.entries(RESULT_VALUES).filter(([k]) => k !== "not_tested").map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-            <select className={fieldClass} value={f.absence} onChange={(e) => setF({ ...f, absence: e.target.value })} aria-label="Nature de l'absence">{Object.entries(ABSENCE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-            <input className={fieldClass} placeholder="Document et version" value={f.doc} onChange={(e) => setF({ ...f, doc: e.target.value })} aria-label="Document et version" />
-          </div>
-          <input className={`${fieldClass} mt-1`} placeholder="Valeur attendue" value={f.expected} onChange={(e) => setF({ ...f, expected: e.target.value })} aria-label="Valeur attendue" />
-          <input className={`${fieldClass} mt-1`} placeholder="Valeur ou situation constatée" value={f.observed} onChange={(e) => setF({ ...f, observed: e.target.value })} aria-label="Situation constatée" />
-          <textarea className={`${area} mt-1`} placeholder="Explication (obligatoire : non applicable, impossible à tester ; contestation d'un résultat calculé : 10 caractères)" value={f.explanation} onChange={(e) => setF({ ...f, explanation: e.target.value })} aria-label="Explication" />
-          <p className="text-xs text-slate-500">Une information absente de la population n&apos;est pas une exception ; un document non communiqué ou inaccessible n&apos;est pas une exception (« impossible à tester »).</p>
-          <div className="mt-1 flex gap-2">
-            {cur.auto_state === "computed"
-              ? <Button size="sm" onClick={() => call.mutate({ path: `results/${s(cur.id)}/contest`, json: { author: who, value: f.value, note: f.explanation } }, { onSuccess: () => setCell(null) })}>Contester le calcul</Button>
-              : <Button size="sm" onClick={() => send(cell.ref, cell.seq, cell.attr, { value: f.value, absence_kind: f.absence || null, expected_value: f.expected || null, observed_value: f.observed || null, explanation: f.explanation || null, document_ref: f.doc || null })}>Enregistrer le résultat</Button>}
-            <Button size="sm" variant="ghost" onClick={() => setCell(null)}>Annuler</Button>
-          </div>
-        </Card>
-      )}
-      {call.error && <ErrorBox error={call.error} />}
     </div>
   );
 }

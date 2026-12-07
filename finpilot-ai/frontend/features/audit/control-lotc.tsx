@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Stat, SubTabs } from "@/components/ds";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -27,10 +28,21 @@ function Counters({ base }: { base: string }) {
   const st = obj(t.by_state);
   const n = (k: string) => Number(st[k] ?? 0);
   if (q.isLoading) return null;
+  const running = n("preparing") + n("running");
   return (
-    <p className="rounded border border-slate-200 bg-white p-2 text-xs text-slate-700" data-testid="lotc-counters">
-      Tests : {s(t.total, "0")} (planifiés {n("planned")} · en préparation {n("preparing")} · en cours {n("running")} · exécutés {n("executed")} · soumis {n("submitted")} · à corriger {n("to_fix")} · revus {n("reviewed")} · conclus {n("concluded")}) · obsolètes {s(t.stale, "0")} · exceptions {s(obj(d.exceptions).total, "0")} · populations non vérifiées {s(obj(d.populations).unverified, "0")}. {s(d.reading_note)}
-    </p>
+    <div className="space-y-1" data-testid="lotc-counters">
+      <div className="flex flex-wrap items-center gap-2">
+        <Stat label={`test(s) au total`} value={s(t.total, "0")} />
+        <Stat label="à préparer ou en cours" value={n("planned") + running} tone={n("planned") + running ? "warn" : "neutral"} />
+        <Stat label="exécutés ou soumis" value={n("executed") + n("submitted")} />
+        <Stat label="à corriger" value={n("to_fix")} tone={n("to_fix") ? "warn" : "neutral"} />
+        <Stat label="revus ou conclus" value={n("reviewed") + n("concluded")} tone="ok" />
+        <Stat label="obsolètes" value={s(t.stale, "0")} tone={Number(t.stale ?? 0) ? "warn" : "neutral"} />
+        <Stat label="exception(s)" value={s(obj(d.exceptions).total, "0")} />
+        <Stat label="population(s) non vérifiée(s)" value={s(obj(d.populations).unverified, "0")} tone={Number(obj(d.populations).unverified ?? 0) ? "warn" : "neutral"} />
+      </div>
+      <p className="text-xs text-slate-500">{s(d.reading_note)}</p>
+    </div>
   );
 }
 
@@ -139,8 +151,8 @@ export function LotCTab({ base, canWrite, who }: CP) {
   const [open, setOpen] = useState("");
   return (
     <div className="space-y-3" data-testid="lotc-tab">
-      <Counters base={base} />
-      <nav className="flex flex-wrap gap-1" aria-label="Appréciations et tests de conformité">{TABS.map(([k, l]) => <Button key={k} size="sm" variant={tab === k ? "primary" : "outline"} onClick={() => { setTab(k); setOpen(""); }}>{l}</Button>)}</nav>
+      {!open && <Counters base={base} />}
+      {!open && <SubTabs label="Appréciations et tests de conformité" tabs={TABS} value={tab} onChange={(k) => { setTab(k); setOpen(""); }} />}
       {open ? <TestWorkspace id={open} base={base} canWrite={canWrite} who={who} onClose={() => setOpen("")} /> : (
         <>
           {tab === "selection" && <Selection base={base} canWrite={canWrite} who={who} open={(id) => { setOpen(id); setTab("program"); }} />}

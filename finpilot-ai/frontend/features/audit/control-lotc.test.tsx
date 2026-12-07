@@ -57,7 +57,7 @@ function renderTab(who = "A. Auditeur") {
 }
 const last = (suffix: string) => api.mock.calls.filter((c) => String(c[0]).endsWith(suffix)).at(-1);
 async function openTest() {
-  await userEvent.click(await screen.findByRole("button", { name: "Programme de tests" }));
+  await userEvent.click(await screen.findByRole("tab", { name: "Programme de tests" }));
   await userEvent.click(await screen.findByRole("button", { name: "Ouvrir" }));
   return screen.findByTestId("test-workspace");
 }
@@ -82,7 +82,7 @@ describe("Tests de conformité (étape III, lot C)", () => {
 
   it("programme : test identifié comme test du contrôle interne, indicateurs sans score", async () => {
     renderTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Programme de tests" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Programme de tests" }));
     const row = await screen.findByTestId("program-row");
     expect(row).toHaveTextContent("Test du contrôle interne");
     expect(row).toHaveTextContent("En cours");
@@ -104,25 +104,36 @@ describe("Tests de conformité (étape III, lot C)", () => {
     expect(within(tab).getByLabelText("Champ du critère")).toBeInTheDocument();
   });
 
-  it("feuille de test : saisie rapide d'un résultat conforme, exception via l'éditeur, résultat calculé à confirmer", async () => {
+  it("feuille de test : grille au clavier (C conforme, T impossible à tester), détail ancré, résultat calculé à confirmer", async () => {
     renderTab();
     await openTest();
     const grid = await screen.findByTestId("grid-tab");
-    expect(grid).toHaveTextContent(/1 résultat\(s\) calculé\(s\) à confirmer ou contester/);
+    expect(grid).toHaveTextContent(/1 calcul\(s\) à confirmer ou contester/);
     const rowsEl = within(grid).getAllByTestId("grid-row");
     expect(rowsEl).toHaveLength(2);
     expect(rowsEl[1].className).toContain("bg-red-50");
-    await userEvent.selectOptions(within(grid).getByLabelText("F-002 A1"), "conforms");
+    expect(within(grid).getByRole("grid", { name: "Feuille de test" })).toBeInTheDocument();
+    expect(screen.getByTestId("sheet-legend")).toHaveTextContent(/Conforme et non testé s'enregistrent immédiatement/);
+    // « C » : conforme, enregistré immédiatement, indicateur d'enregistrement
+    const cell = within(grid).getByRole("button", { name: /^F-002, A1/ });
+    cell.focus();
+    await userEvent.keyboard("c");
     await waitFor(() => expect(last("/lotc/tests/t1/results")?.[2]).toMatchObject({ method: "PUT", json: { author: "A. Auditeur", item_ref: "F-002", attribute_id: "at1", value: "conforms" } }));
+    expect(await screen.findByTestId("save-indicator")).toHaveTextContent(/Enregistré à/);
     api.mockClear();
-    await userEvent.selectOptions(within(grid).getByLabelText("F-002 A1"), "cannot_test");
+    // « T » : impossible à tester demande une explication (détail ancré), rien n'est envoyé avant la validation
+    within(grid).getByRole("button", { name: /^F-002, A1/ }).focus();
+    await userEvent.keyboard("t");
     const ed = await screen.findByTestId("cell-editor");
+    expect(last("/lotc/tests/t1/results")).toBeUndefined();
     expect(ed).toHaveTextContent(/n'est pas une exception/);
     await userEvent.selectOptions(within(ed).getByLabelText("Nature de l'absence"), "not_provided");
     await userEvent.type(within(ed).getByLabelText("Explication"), "Dossier non communiqué par le magasin.");
-    await userEvent.click(within(ed).getByRole("button", { name: "Enregistrer le résultat" }));
+    await userEvent.click(within(ed).getByRole("button", { name: "Enregistrer ce résultat" }));
     await waitFor(() => expect(last("/lotc/tests/t1/results")?.[2]).toMatchObject({ json: { value: "cannot_test", absence_kind: "not_provided", explanation: "Dossier non communiqué par le magasin." } }));
-    await userEvent.click(within(grid).getByRole("button", { name: "confirmer" }));
+    // résultat calculé : jamais modifié au clavier ; confirmation explicite dans le détail
+    await userEvent.click(within(grid).getByRole("button", { name: /^F-001, A2.*calculé/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirmer le calcul" }));
     await waitFor(() => expect(last("/lotc/results/r-auto/confirm")?.[2]).toMatchObject({ method: "POST", json: { author: "A. Auditeur" } }));
   });
 
@@ -181,7 +192,7 @@ describe("Tests de conformité (étape III, lot C)", () => {
 
   it("appréciations : trois dimensions séparées, contexte repris, alerte d'obsolescence et reconfirmation motivée", async () => {
     renderTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Appréciations" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Appréciations" }));
     await userEvent.selectOptions(await screen.findByLabelText("Contrôle à apprécier"), "c1");
     const ctx = await screen.findByTestId("assessment-context");
     expect(ctx).toHaveTextContent(/Manuel d'achat \(vv2\)|Manuel d'achat/);
@@ -202,7 +213,7 @@ describe("Tests de conformité (étape III, lot C)", () => {
 
   it("populations : qualité signalée, vérification documentée, import CSV", async () => {
     renderTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Populations et échantillons" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Populations et échantillons" }));
     const card = await screen.findByTestId("population-card");
     expect(card).toHaveTextContent(/Effectif importé \(12\) différent de l'effectif déclaré \(13\)/);
     await userEvent.click(within(card).getByRole("button", { name: "Ouvrir" }));

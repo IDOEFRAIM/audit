@@ -21,13 +21,46 @@ import { QciTab } from "./control-qci";
  * consolidé, matrice des risques et des contrôles (projection documentaire) et reprise assistée des anciennes saisies.
  * Aucune efficacité n'est évaluée ni déduite ; une lacune documentaire n'est pas une faiblesse.
  */
-const TABS = [
-  ["dashboard", "Tableau de bord"], ["objectives", "Objectifs de contrôle"], ["candidates", "Contrôles candidats"],
-  ["registry", "Registre des contrôles"], ["matrix", "Matrice risques / contrôles"], ["qci", "Questionnaire (QCI)"], ["lotc", "Tests de conformité"], ["sod", "Séparation des tâches"], ["auth", "Autorisations et validations"], ["lotdrisk", "Risque et exports (LOT D)"], ["lote", "Contrôles informatiques"], ["lotf", "Constats et rapport"], ["lotg", "Validation et clôture"], ["legacy", "Reprise de l'historique"],
-] as const;
-type Tab = (typeof TABS)[number][0];
+/** Parcours guidé en quatre étapes : chaque outil reste à un clic, regroupé par ce que l'auditeur cherche à faire. */
+type Tab = "dashboard" | "objectives" | "candidates" | "registry" | "legacy" | "qci" | "lotc" | "sod" | "auth" | "lote" | "matrix" | "lotf" | "lotdrisk" | "lotg";
+type Tool = readonly [Tab, string, string];
+const GROUPS: ReadonlyArray<{ n: number; title: string; goal: string; tools: ReadonlyArray<Tool> }> = [
+  { n: 1, title: "Préparer", goal: "Identifier ce qui doit être contrôlé", tools: [
+    ["objectives", "Objectifs de contrôle", "Ce qui doit être vrai pour couvrir chaque risque."],
+    ["candidates", "Contrôles candidats", "Contrôles repérés à l'étape précédente : à confirmer, rattacher ou écarter."],
+    ["registry", "Registre des contrôles", "La liste unique des contrôles de la mission."],
+    ["legacy", "Reprise de l'historique", "Anciennes saisies à reprendre ou à écarter."],
+  ] },
+  { n: 2, title: "Évaluer", goal: "Comprendre et tester les contrôles", tools: [
+    ["qci", "Questionnaire (QCI)", "Questions posées pour comprendre chaque contrôle."],
+    ["lotc", "Tests de conformité", "Tester les contrôles sur des échantillons et noter les exceptions."],
+    ["sod", "Séparation des tâches", "Repérer les cumuls de fonctions incompatibles."],
+    ["auth", "Autorisations et validations", "Qui peut approuver quoi, jusqu'à quel montant."],
+    ["lote", "Contrôles informatiques", "Accès, changements, sauvegardes et interfaces des systèmes."],
+  ] },
+  { n: 3, title: "Conclure", goal: "Rassembler les résultats", tools: [
+    ["matrix", "Matrice risques / contrôles", "Vue d'ensemble : chaque risque, ses contrôles et leurs résultats."],
+    ["lotf", "Constats et rapport", "Transformer les résultats en constats, puis en rapport des faiblesses."],
+    ["lotdrisk", "Risque lié au contrôle et exports", "Décider comment les résultats influencent le niveau de risque."],
+  ] },
+  { n: 4, title: "Valider", goal: "Valider chaque cycle et clôturer", tools: [
+    ["lotg", "Validation et clôture", "Faire relire chaque cycle, réexaminer les preuves modifiées, clôturer l'étape."],
+  ] },
+];
+const TABS: ReadonlyArray<Tool> = [["dashboard", "Vue d'ensemble", "Où en est l'évaluation et que faire ensuite."], ...GROUPS.flatMap((g) => g.tools)];
 
 const count = (o: unknown, k: string) => Number(obj(o)[k] ?? 0);
+
+function nextAction(d: Record<string, unknown>): { text: string; button: string; go: Tab } {
+  const risks = obj(d.risks);
+  const ctl = obj(d.controls);
+  const cands = count(obj(obj(d.candidates).by_state), "candidate");
+  if (cands > 0) return { text: `${cands} contrôle(s) repéré(s) à l'étape précédente attendent votre décision : confirmer, rattacher à un contrôle existant ou écarter.`, button: "Traiter les contrôles candidats", go: "candidates" };
+  if (count(risks, "total") > count(risks, "with_objective")) return { text: `Retenez un objectif de contrôle pour chaque risque (${count(risks, "with_objective")} sur ${count(risks, "total")} pour l'instant).`, button: "Aller aux objectifs de contrôle", go: "objectives" };
+  if (count(ctl, "total") === 0) return { text: "Aucun contrôle n'est encore identifié : confirmez-en depuis les contrôles candidats.", button: "Voir les contrôles candidats", go: "candidates" };
+  if (count(ctl, "design_not_assessed") > 0) return { text: `${count(ctl, "design_not_assessed")} contrôle(s) n'ont pas encore d'évaluation de conception : commencez par le questionnaire, puis les tests.`, button: "Ouvrir le questionnaire", go: "qci" };
+  return { text: "Les contrôles sont évalués : rassemblez les résultats en constats, puis faites valider chaque cycle.", button: "Aller aux constats et au rapport", go: "lotf" };
+}
 
 function Dashboard({ base, canWrite, who, go }: CP & { go: (t: Tab) => void }) {
   const q = useC(base, "dashboard");
@@ -44,8 +77,15 @@ function Dashboard({ base, canWrite, who, go }: CP & { go: (t: Tab) => void }) {
   const gaps = obj(d.gap_counts);
   const labels = obj(d.gap_labels) as Record<string, string>;
   const sync = () => call.mutate({ path: "sync", json: { author: who } }, { onSuccess: (r) => { const x = obj(r); setMsg(`Synchronisation : ${s(x.created, "0")} nouveau(x), ${s(x.modified, "0")} modifié(s), ${s(x.deleted, "0")} supprimé(s), ${s(x.replaced, "0")} remplacé(s), ${s(x.inaccessible, "0")} inaccessible(s).`); } });
+  const next = nextAction(d);
   return (
     <div className="space-y-3" data-testid="control-dashboard">
+      <Card data-testid="next-action">
+        <CardTitle>Prochaine action suggérée</CardTitle>
+        <p className="text-sm">{next.text}</p>
+        <Button size="sm" className="mt-2" onClick={() => go(next.go)}>{next.button}</Button>
+        <p className="mt-1 text-xs text-slate-500">Suggestion indicative fondée sur l&apos;avancement ; vous restez libre de l&apos;ordre.</p>
+      </Card>
       <p role="note" className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">{s(obj(d.referential).status)}</p>
       {count(d.pending_sync, "total") > 0 && (
         <p role="status" data-testid="pending-sync" className="rounded border border-amber-400 bg-amber-50 p-2 text-sm text-amber-900">
@@ -175,11 +215,29 @@ export function ControlView({ base, open, author }: { base: string; open: boolea
   const [tab, setTab] = useState<Tab>("dashboard");
   const who = author.trim();
   const canWrite = open && !!who;
+  const group = GROUPS.find((g) => g.tools.some((t) => t[0] === tab));
+  const cur = TABS.find((t) => t[0] === tab);
   return (
     <div className="space-y-4" data-testid="control-view">
       {!who && <p className="text-xs text-amber-700">Renseignez le champ Intervenant (barre du haut) pour saisir.</p>}
-      <nav className="flex flex-wrap gap-1" aria-label="Modules de l'évaluation du contrôle interne">
-        {TABS.map(([k, label]) => <Button key={k} size="sm" variant={tab === k ? "primary" : "outline"} onClick={() => setTab(k)}>{label}</Button>)}
+      <nav className="sticky top-0 z-20 -mx-1 space-y-2 border-b border-slate-200 bg-slate-50/95 px-1 pb-2 pt-1 backdrop-blur" aria-label="Parcours de l'évaluation du contrôle interne">
+        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Étapes">
+          <button type="button" role="tab" aria-selected={tab === "dashboard"} onClick={() => setTab("dashboard")} className={`rounded-full px-3 py-1.5 text-sm font-medium ${tab === "dashboard" ? "bg-slate-900 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"}`}>Accueil</button>
+          {GROUPS.map((g) => {
+            const on = group?.n === g.n;
+            return (
+              <button key={g.n} type="button" role="tab" aria-selected={on} onClick={() => setTab(on ? tab : g.tools[0][0])} title={g.goal} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ${on ? "bg-slate-900 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"}`}>
+                <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-xs ${on ? "bg-white text-slate-900" : "bg-slate-200"}`}>{g.n}</span>{g.title}
+              </button>
+            );
+          })}
+        </div>
+        {group && (
+          <div className="flex flex-wrap items-center gap-1" aria-label={`Outils de l'étape ${group.n}`}>
+            {group.tools.map(([k, label]) => <Button key={k} size="sm" variant={tab === k ? "primary" : "outline"} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>{label}</Button>)}
+          </div>
+        )}
+        <p className="sr-only" data-testid="control-breadcrumb">{group ? `Étape ${group.n} · ${group.title} › ` : ""}<strong>{cur?.[1]}</strong> — {cur?.[2]}</p>
       </nav>
       {tab === "dashboard" && <Dashboard base={base} canWrite={canWrite} who={who} go={setTab} />}
       {tab === "objectives" && <Objectives base={base} canWrite={canWrite} who={who} />}

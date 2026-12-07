@@ -4,93 +4,84 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Topbar } from "@/components/topbar";
-import { isDemo, useOrg } from "@/lib/org-context";
-import { PANIERS, PINNED, findCurrent, isCurrent } from "@/lib/nav";
+import { STAGES, WORKSPACE, findCurrent, isCurrent, type NavItem } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
-function SideLink({ href, label, pathname, compact }: { href: string; label: string; pathname: string; compact?: boolean }) {
-  const current = isCurrent(pathname, href) && findCurrent(pathname)?.item.href === href;
+function SideLink({ item, pathname }: { item: NavItem; pathname: string }) {
+  const current = !item.soon && isCurrent(pathname, item.href) && findCurrent(pathname)?.item.href === item.href;
+  if (item.soon) {
+    return (
+      <span title={item.hint} className="flex items-center justify-between rounded px-2.5 py-1 text-sm text-navy-300">
+        {item.label}<span className="rounded bg-navy-800 px-1.5 text-[10px] uppercase tracking-wide text-navy-200">À venir</span>
+      </span>
+    );
+  }
   return (
     <Link
-      href={href}
+      href={item.href}
       aria-current={current ? "page" : undefined}
-      className={cn(
-        "block rounded-md px-2.5 text-sm",
-        compact ? "py-1" : "py-1.5",
-        current ? "bg-slate-900 font-medium text-white" : "text-slate-700 hover:bg-slate-100",
-      )}
+      className={cn("flex items-center justify-between rounded px-2.5 py-1 text-sm", current ? "bg-white font-semibold text-navy-900" : "text-navy-100 hover:bg-navy-800")}
     >
-      {label}
+      {item.label}
+      {item.legacy && <span className={cn("text-[10px] uppercase tracking-wide", current ? "text-slate-500" : "text-navy-300")}>historique</span>}
     </Link>
   );
 }
 
-/** Menu principal unique : écrans épinglés, puis 5 paniers (seul le panier actif est déplié). */
+/** Menu principal unique : l'espace de la mission, puis les 7 étapes de la démarche (seule l'étape courante est dépliée). */
 function Sidebar({ pathname, menuOpen }: { pathname: string; menuOpen: boolean }) {
   const cur = findCurrent(pathname);
   return (
     <aside
       className={cn(
-        "border-b border-slate-200 bg-white p-3 md:sticky md:top-11 md:block md:h-[calc(100vh-2.75rem)] md:w-60 md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r",
+        "bg-navy-950 p-3 text-navy-100 md:sticky md:top-11 md:block md:h-[calc(100vh-2.75rem)] md:w-64 md:shrink-0 md:overflow-y-auto",
         menuOpen ? "block" : "hidden",
       )}
     >
-      <nav aria-label="Écrans épinglés">
-        <p className="px-1 text-[11px] font-medium uppercase tracking-wide text-slate-500">Épinglés</p>
+      <nav aria-label="Espace de la mission">
+        <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-navy-300">Espace mission</p>
         <div className="mt-1 space-y-0.5">
-          {PINNED.map((i) => (
-            <SideLink key={i.href} href={i.href} label={i.label} pathname={pathname} compact />
-          ))}
+          {WORKSPACE.map((i) => <SideLink key={i.href} item={i} pathname={pathname} />)}
         </div>
       </nav>
-      <nav aria-label="Paniers de la mission" className="mt-3 space-y-1">
-        <p className="px-1 text-[11px] font-medium uppercase tracking-wide text-slate-500">Mission d&apos;audit</p>
-        {PANIERS.map((p) => {
-          const active = cur?.panier.id === p.id;
-          return (
-            <div key={p.id} className={cn("rounded-lg border", active ? "border-slate-300 bg-slate-50" : "border-transparent")}>
-              <Link
-                href={p.items[0].href}
-                aria-current={active ? (p.items.length === 1 ? "page" : "true") : undefined}
-                title={`${p.label} (Alt+${p.n})`}
-                className={cn(
-                  "flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-100",
-                  active ? "font-semibold text-slate-900" : "text-slate-700",
-                )}
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px]",
-                    active ? "bg-slate-900 text-white" : "bg-slate-200 text-slate-700",
-                  )}
+      <nav aria-label="Étapes de la démarche d'audit" className="mt-4">
+        <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-navy-300">Démarche d&apos;audit</p>
+        <ol className="mt-1 space-y-0.5">
+          {STAGES.map((st) => {
+            const active = cur?.stage?.id === st.id;
+            return (
+              <li key={st.id}>
+                <Link
+                  href={st.items[0].href}
+                  aria-current={active ? (st.items.length === 1 ? "page" : "true") : undefined}
+                  title={`${st.label} (Alt+${st.n})`}
+                  className={cn("flex items-center gap-2 rounded px-2.5 py-1.5 text-sm", active ? "font-semibold text-white" : "text-navy-100 hover:bg-navy-800")}
                 >
-                  {p.n}
-                </span>
-                {p.label}
-              </Link>
-              {active && p.items.length > 1 && (
-                <div className="space-y-0.5 px-1.5 pb-1.5">
-                  {p.items.map((i) => (
-                    <SideLink key={i.href} href={i.href} label={i.label} pathname={pathname} compact />
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
+                  <span aria-hidden className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px]", active ? "bg-white text-navy-900" : "bg-navy-800 text-navy-100")}>{st.n}</span>
+                  {st.label}
+                  {st.partial && <span className="ml-auto text-[10px] uppercase tracking-wide text-navy-300" title="Étape IV non développée : seuls les outils existants sont proposés.">partiel</span>}
+                </Link>
+                {active && st.items.length > 1 && (
+                  <div className="ml-4 mt-0.5 space-y-0.5 border-l border-navy-700 pl-2">
+                    {st.items.map((i) => <SideLink key={i.href} item={i} pathname={pathname} />)}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
       </nav>
     </aside>
   );
 }
 
-/** Raccourcis clavier : Alt+1 à Alt+5 ouvrent le premier écran du panier correspondant. */
+/** Raccourcis clavier : Alt+1 à Alt+7 ouvrent le premier écran de l'étape correspondante. */
 function useShortcuts() {
   const router = useRouter();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
-      const p = PANIERS.find((x) => String(x.n) === e.key);
+      const p = STAGES.find((x) => String(x.n) === e.key);
       if (!p) return;
       e.preventDefault();
       router.push(p.items[0].href);
@@ -138,7 +129,6 @@ function useNumericHeaders(ref: React.RefObject<HTMLElement | null>) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { active } = useOrg();
   const mainRef = useRef<HTMLElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   useShortcuts();
@@ -149,11 +139,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <Sidebar pathname={pathname} menuOpen={menuOpen} />
         <main ref={mainRef} className="min-w-0 flex-1 p-4 md:p-6">
-          {isDemo(active) && (
-            <div role="note" className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
-              <strong>Données de démonstration fictives.</strong> Elles ne reflètent aucune entreprise réelle.
-            </div>
-          )}
           {children}
         </main>
       </div>

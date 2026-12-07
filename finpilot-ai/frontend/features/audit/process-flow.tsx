@@ -2,10 +2,11 @@
 
 import {
   Background, Controls, type Connection, type Edge, Handle, MarkerType, MiniMap, type Node, type NodeChange,
-  type NodeProps, Position, ReactFlow, ReactFlowProvider, type EdgeChange,
+  type NodeProps, Position, ReactFlow, ReactFlowProvider, type EdgeChange, useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ProvLink } from "@/components/provenance";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/states";
 import { type Row, s } from "./common";
@@ -50,14 +51,16 @@ const nodeTypes = { act: ActivityNode, lane: LaneNode };
 
 type Options = { systems: Row[]; risks: Row[]; evidence: Row[]; sources: { k: string; id: string; label: string }[]; actors: Row[] };
 
-export function ProcessWorkbench({ base, p, canWrite, who }: { base: string; p: Row; canWrite: boolean; who: string }) {
+export function ProcessWorkbench({ base, p, canWrite, who, studio = false }: { base: string; p: Row; canWrite: boolean; who: string; studio?: boolean }) {
   // Remontage quand le modèle serveur change (version enregistrée) : le travail en cours repart du modèle enregistré.
   const sig = `${s(p.id)}:${s(p.version)}:${JSON.stringify(p.nodes)}:${JSON.stringify(p.edges)}:${JSON.stringify(p.lanes)}`;
-  return <ReactFlowProvider><Workbench key={sig} base={base} p={p} canWrite={canWrite} who={who} /></ReactFlowProvider>;
+  return <ReactFlowProvider><Workbench key={sig} base={base} p={p} canWrite={canWrite} who={who} studio={studio} /></ReactFlowProvider>;
 }
 
-function Workbench({ base, p, canWrite, who }: { base: string; p: Row; canWrite: boolean; who: string }) {
+function Workbench({ base, p, canWrite, who, studio }: { base: string; p: Row; canWrite: boolean; who: string; studio: boolean }) {
   const call = useKCall(base);
+  const rf = useReactFlow();
+  const shell = useRef<HTMLDivElement>(null);
   const risks = useK(base, "risks/register");
   const evidence = useK(base, "evidence");
   const actors = useK(base, "actors");
@@ -160,39 +163,8 @@ function Workbench({ base, p, canWrite, who }: { base: string; p: Row; canWrite:
   const split = (v: string) => v.split(";").map((x) => x.trim()).filter(Boolean);
   const multi = (e: React.ChangeEvent<HTMLSelectElement>) => Array.from(e.target.selectedOptions).map((o) => o.value);
 
-  return (
-    <div className="mt-2 space-y-2" data-testid="process-workbench">
-      {p.status === "validated" && <p className="text-xs text-slate-600" role="note">Cartographie validée (v{s(p.version)}) : un déplacement dans le même couloir ne change rien ; déposer une activité dans un autre couloir lui affecte l&apos;acteur du couloir (donnée métier) ; toute modification de contenu archive cette version et la repasse en brouillon.</p>}
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        {Object.entries(KINDS).map(([k, v]) => <Button key={k} size="sm" variant="outline" disabled={locked} onClick={() => addNode(k)}>+ {v}</Button>)}
-        <select className={`${fieldClass} !w-52`} value={laneActor} onChange={(e) => setLaneActor(e.target.value)} aria-label="Acteur du nouveau couloir">
-          <option value="">Couloir pour l&apos;acteur…</option>
-          {opts.actors.map((a) => <option key={s(a.id)} value={s(a.id)}>{s(a.name)}</option>)}
-        </select>
-        <Button size="sm" variant="outline" disabled={locked || !laneActor} onClick={() => { const a = opts.actors.find((x) => x.id === laneActor); setLanes([...lanes, { id: uid("l"), label: s(a?.name), actor_id: laneActor }]); setLaneActor(""); touch(); }}>+ Couloir</Button>
-        <Button size="sm" variant="outline" disabled={locked || !sel} onClick={removeSel}>Supprimer la sélection</Button>
-        <Button size="sm" variant="outline" disabled={locked || nodes.length === 0} onClick={relayout}>Disposition automatique</Button>
-        <Button size="sm" disabled={locked || !dirty} onClick={save}>Enregistrer la cartographie</Button>
-        {dirty && <Button size="sm" variant="outline" onClick={() => { setNodes(autoLayout(rows(p.nodes), rows(p.edges), rows(p.lanes))); setEdges(rows(p.edges)); setLanes(rows(p.lanes)); setSel(null); setDirty(false); }}>Annuler les modifications</Button>}
-        {dirty && <span role="status" className="text-xs text-amber-700">Modifications non enregistrées</span>}
-      </div>
-      <div className="h-[460px] rounded border border-slate-300 bg-white" aria-label={`Éditeur de la cartographie ${s(p.title)}`}>
-        <ReactFlow
-          nodes={rfNodes} edges={rfEdges} nodeTypes={nodeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
-          onConnect={onConnect} onNodeDragStop={onDragStop} onNodeClick={(_, n) => !n.id.startsWith("lane:") && setSel({ kind: "node", id: n.id })}
-          onEdgeClick={(_, e) => setSel({ kind: "edge", id: e.id })} onPaneClick={() => setSel(null)}
-          isValidConnection={(c) => c.source !== c.target} nodesDraggable={canWrite} nodesConnectable={canWrite} elementsSelectable
-          minZoom={0.2} maxZoom={2} fitView fitViewOptions={{ padding: 0.15, minZoom: 0.55, maxZoom: 1 }} deleteKeyCode={canWrite ? ["Backspace", "Delete"] : null}
-        >
-          <Background gap={20} /><Controls /><MiniMap pannable zoomable />
-        </ReactFlow>
-      </div>
-      {invalidEdges(nodes, edges).map((e) => (
-        <div key={s(e.id)} role="alert" className="flex items-center justify-between gap-2 rounded border border-red-300 bg-red-50 p-2 text-sm text-red-800">
-          <span>Lien invalide (une extrémité n&apos;existe plus) : {s(e.id)}{e.label ? ` — ${s(e.label)}` : ""}. Il bloque la validation.</span>
-          <Button size="sm" variant="outline" disabled={locked} onClick={() => { setEdges(disconnect(edges, s(e.id))); touch(); }}>Supprimer le lien invalide</Button>
-        </div>
-      ))}
+  const propsBlock = (
+    <>
       {selEdge && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <label className="text-xs text-slate-600" htmlFor="edge-label">Condition du lien (décision) ou libellé</label>
@@ -201,7 +173,7 @@ function Workbench({ base, p, canWrite, who }: { base: string; p: Row; canWrite:
         </div>
       )}
       {selNode && (
-        <div className="grid gap-2 rounded border border-slate-200 p-2 text-sm md:grid-cols-3" aria-label="Propriétés de l'activité">
+        <div className={studio ? "grid grid-cols-1 gap-2 text-sm" : "grid gap-2 rounded border border-slate-200 p-2 text-sm md:grid-cols-3"} aria-label="Propriétés de l'activité">
           <label className="text-xs">Intitulé<input className={fieldClass} disabled={locked} value={s(selNode.label, "")} onChange={(e) => patchNode(s(selNode.id), { label: e.target.value })} /></label>
           <label className="text-xs">Type<select className={fieldClass} disabled={locked} value={s(selNode.kind)} onChange={(e) => patchNode(s(selNode.id), { kind: e.target.value })}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label className="text-xs">Statut<select className={fieldClass} disabled={locked} value={s(selNode.status)} onChange={(e) => patchNode(s(selNode.id), { status: e.target.value })}>{["planned", "declared", "observed", "validated"].map((k) => <option key={k} value={k}>{LABEL[k]}</option>)}</select></label>
@@ -217,6 +189,71 @@ function Workbench({ base, p, canWrite, who }: { base: string; p: Row; canWrite:
           <label className="text-xs">Sources (entretien, observation, procédure)<select multiple className={`${fieldClass} !h-20`} disabled={locked} value={rows(selNode.source_refs).map((x) => `${s(x.kind)}:${s(x.id)}`)} onChange={(e) => patchNode(s(selNode.id), { source_refs: multi(e).map((v) => ({ kind: v.split(":")[0], id: v.split(":")[1] })) })}>{opts.sources.map((x) => <option key={`${x.k}:${x.id}`} value={`${x.k}:${x.id}`}>{x.label}</option>)}</select></label>
         </div>
       )}
+    </>
+  );
+  return (
+    <div ref={shell} className={studio ? "space-y-2 bg-white" : "mt-2 space-y-2"} data-testid="process-workbench">
+      {p.status === "validated" && !studio && <p className="text-xs text-slate-600" role="note">Cartographie validée (v{s(p.version)}) : un déplacement dans le même couloir ne change rien ; déposer une activité dans un autre couloir lui affecte l&apos;acteur du couloir (donnée métier) ; toute modification de contenu archive cette version et la repasse en brouillon.</p>}
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        {Object.entries(KINDS).map(([k, v]) => <Button key={k} size="sm" variant="outline" disabled={locked} onClick={() => addNode(k)}>+ {v}</Button>)}
+        <select className={`${fieldClass} !w-52`} value={laneActor} onChange={(e) => setLaneActor(e.target.value)} aria-label="Acteur du nouveau couloir">
+          <option value="">Couloir pour l&apos;acteur…</option>
+          {opts.actors.map((a) => <option key={s(a.id)} value={s(a.id)}>{s(a.name)}</option>)}
+        </select>
+        <Button size="sm" variant="outline" disabled={locked || !laneActor} onClick={() => { const a = opts.actors.find((x) => x.id === laneActor); setLanes([...lanes, { id: uid("l"), label: s(a?.name), actor_id: laneActor }]); setLaneActor(""); touch(); }}>+ Couloir</Button>
+        <Button size="sm" variant="outline" disabled={locked || !sel} onClick={removeSel}>Supprimer la sélection</Button>
+        <Button size="sm" variant="outline" disabled={locked || nodes.length === 0} onClick={relayout}>Disposition automatique</Button>
+        <Button size="sm" variant="outline" onClick={() => rf.fitView({ padding: 0.15, duration: 200 })}>Ajuster à la vue</Button>
+        {studio && <Button size="sm" variant="outline" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void shell.current?.requestFullscreen?.(); }}>Plein écran</Button>}
+        <Button size="sm" disabled={locked || !dirty} onClick={save}>Enregistrer la cartographie</Button>
+        {dirty && <Button size="sm" variant="outline" onClick={() => { setNodes(autoLayout(rows(p.nodes), rows(p.edges), rows(p.lanes))); setEdges(rows(p.edges)); setLanes(rows(p.lanes)); setSel(null); setDirty(false); }}>Annuler les modifications</Button>}
+        {dirty && <span role="status" className="text-xs text-amber-700">Modifications non enregistrées</span>}
+      </div>
+      <div className={studio ? "grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]" : undefined}>
+      <div className={studio ? "h-[calc(100vh-17rem)] min-h-[420px] rounded border border-slate-300 bg-white" : "h-[460px] rounded border border-slate-300 bg-white"} aria-label={`Éditeur de la cartographie ${s(p.title)}`}>
+        <ReactFlow
+          nodes={rfNodes} edges={rfEdges} nodeTypes={nodeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
+          onConnect={onConnect} onNodeDragStop={onDragStop} onNodeClick={(_, n) => !n.id.startsWith("lane:") && setSel({ kind: "node", id: n.id })}
+          onEdgeClick={(_, e) => setSel({ kind: "edge", id: e.id })} onPaneClick={() => setSel(null)}
+          isValidConnection={(c) => c.source !== c.target} nodesDraggable={canWrite} nodesConnectable={canWrite} elementsSelectable
+          minZoom={0.2} maxZoom={2} fitView fitViewOptions={{ padding: 0.15, minZoom: 0.55, maxZoom: 1 }} deleteKeyCode={canWrite ? ["Backspace", "Delete"] : null}
+        >
+          <Background gap={20} /><Controls /><MiniMap pannable zoomable />
+        </ReactFlow>
+      </div>
+      {studio && (
+        <aside aria-label="Propriétés" className="max-h-[calc(100vh-17rem)] min-h-[420px] overflow-y-auto rounded border border-slate-200 bg-white p-3" data-testid="process-properties">
+          {!selNode && !selEdge && <p className="text-sm text-slate-600">Sélectionnez une activité ou un lien dans le diagramme pour modifier ses propriétés ici, sans quitter le diagramme. Glissez une poignée d&apos;une activité vers une autre pour les relier.</p>}
+          {propsBlock}
+          {selNode && (list(selNode.evidence_ids).length > 0 || list(selNode.risk_ids).length > 0) && (
+            <div className="mt-3 border-t border-slate-200 pt-2 text-xs"><p className="mb-1 font-semibold text-slate-700">Provenance</p>
+              {list(selNode.risk_ids).map((i) => <p key={i}><ProvLink kind="risk" id={i} className="text-xs">Risque associé</ProvLink></p>)}
+              {list(selNode.evidence_ids).map((i) => <p key={i}><ProvLink kind="evidence" id={i} className="text-xs">Preuve associée</ProvLink></p>)}
+            </div>
+          )}
+        </aside>
+      )}
+      </div>
+      {invalidEdges(nodes, edges).map((e) => (
+        <div key={s(e.id)} role="alert" className="flex items-center justify-between gap-2 rounded border border-red-300 bg-red-50 p-2 text-sm text-red-800">
+          <span>Lien invalide (une extrémité n&apos;existe plus) : {s(e.id)}{e.label ? ` — ${s(e.label)}` : ""}. Il bloque la validation.</span>
+          <Button size="sm" variant="outline" disabled={locked} onClick={() => { setEdges(disconnect(edges, s(e.id))); touch(); }}>Supprimer le lien invalide</Button>
+        </div>
+      ))}
+      {!studio && propsBlock}
+      {studio ? <details className="rounded border border-slate-200 px-3 py-2"><summary className="cursor-pointer select-none text-sm font-medium text-slate-700">Vue tabulaire synchronisée ({nodes.length} activités)</summary><div className="mt-2 overflow-x-auto">      <table className="w-full text-left text-sm" aria-label="Vue tabulaire synchronisée">
+        <thead><tr><th>#</th><th>Activité</th><th>Type</th><th>Acteur</th><th>Responsabilité</th><th>Statut</th><th>Contrôles</th><th>Successeurs</th></tr></thead>
+        <tbody>
+          {nodes.map((n, i) => (
+            <tr key={s(n.id)} className={sel?.id === n.id ? "bg-blue-50" : ""} onClick={() => setSel({ kind: "node", id: s(n.id) })}>
+              <td>{i + 1}</td><td>{s(n.label)}</td><td>{KINDS[s(n.kind)]}</td>
+              <td>{opts.actors.find((a) => a.id === n.actor_id)?.name ? s(opts.actors.find((a) => a.id === n.actor_id)?.name) : "—"}</td>
+              <td>{n.category ? LABEL[s(n.category)] : "—"}</td><td>{LABEL[s(n.status)]}</td><td>{text(n.controls) || "—"}</td>
+              <td>{edges.filter((e) => e.source === n.id).map((e) => `${s(nodes.find((x) => x.id === e.target)?.label)}${e.label ? ` (${s(e.label)})` : ""}`).join(", ") || "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div></details> : (
       <table className="w-full text-left text-sm" aria-label="Vue tabulaire synchronisée">
         <thead><tr><th>#</th><th>Activité</th><th>Type</th><th>Acteur</th><th>Responsabilité</th><th>Statut</th><th>Contrôles</th><th>Successeurs</th></tr></thead>
         <tbody>
@@ -230,6 +267,7 @@ function Workbench({ base, p, canWrite, who }: { base: string; p: Row; canWrite:
           ))}
         </tbody>
       </table>
+      )}
       {rows(p.checks).length > 0 && (
         <ul className="list-disc pl-5 text-xs text-slate-600" aria-label="Contrôles structurels">
           {rows(p.checks).map((c, i) => <li key={i} className={c.severity === "error" ? "font-semibold text-red-700" : ""}>[{c.severity === "error" ? "Erreur" : c.severity === "warning" ? "Avertissement" : "Info"}] {s(c.message)}</li>)}

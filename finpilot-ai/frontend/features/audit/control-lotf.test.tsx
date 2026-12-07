@@ -39,31 +39,36 @@ beforeEach(() => {
 describe("LOT F — consolidation et constats", () => {
   it("présente les catégories réelles sans générer de faiblesse confirmée", async () => {
     wrap(<LotFTab base={B} canWrite={false} who="A" />);
+    await userEvent.click(await screen.findByText(/À savoir/));
     expect(await screen.findByText(/ne génère aucune faiblesse confirmée/)).toBeTruthy();
     expect(screen.getAllByText("Exception").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Limitation des travaux").length).toBeGreaterThan(0);
-    expect(screen.getByText(/jamais appliqués automatiquement/)).toBeTruthy();
+    expect(screen.getAllByText(/jamais appliqués automatiquement/).length).toBeGreaterThan(0);
   });
 
   it("crée un constat potentiel depuis un résultat avec un motif saisi par l'auditeur", async () => {
     wrap(<LotFTab base={B} canWrite who="Auditeur" />);
+    await userEvent.click((await screen.findAllByRole("button", { name: "Créer un constat potentiel" }))[0]);
     await userEvent.type(await screen.findByLabelText("Motif"), "Exception retenue comme point de départ du constat.");
-    await userEvent.click(screen.getAllByRole("button", { name: "Créer un constat potentiel" })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Valider cette décision" }));
     await waitFor(() => expect(api).toHaveBeenCalledWith(`${B}/control/lotf/findings`, expect.anything(), expect.objectContaining({ json: expect.objectContaining({ from_sources: [expect.objectContaining({ source_kind: "exception", source_id: "x1" })] }) })));
   });
 
   it("classe un élément comme limitation avec une décision conservée", async () => {
     wrap(<LotFTab base={B} canWrite who="Auditeur" />);
+    await userEvent.click((await screen.findAllByRole("button", { name: /Autres décisions/ }))[1]);
+    await userEvent.click(await screen.findByRole("menuitem", { name: /Classer en limitation/ }));
     await userEvent.type(await screen.findByLabelText("Motif"), "Population non vérifiée : limitation des travaux.");
-    await userEvent.click(screen.getAllByRole("button", { name: "Classer en limitation" })[1]);
+    await userEvent.click(screen.getByRole("button", { name: "Valider cette décision" }));
     await waitFor(() => expect(api).toHaveBeenCalledWith(`${B}/control/lotf/consolidation/decide`, expect.anything(), expect.objectContaining({ json: expect.objectContaining({ decision: "limitation", source_id: "p1" }) })));
   });
 
   it("affiche des états indépendants dans le registre et la fiche, sans sévérité calculée", async () => {
     wrap(<LotFTab base={B} canWrite who="Auditeur" />);
-    await userEvent.click(screen.getByRole("tab", { name: "Registre des constats" }));
-    await userEvent.click(await screen.findByText("Paiement sans bon de réception"));
+    await userEvent.click(screen.getByRole("tab", { name: "Constats" }));
+    expect(await screen.findByTestId("findings-workspace")).toBeTruthy(); // liste, fiche et contexte ensemble
     expect(await screen.findByTestId("finding-panel")).toBeTruthy();
+    expect(screen.getByTestId("finding-context")).toHaveTextContent("Faiblesse potentielle");
     expect(screen.getAllByText("Faiblesse potentielle").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Non communiqué").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Non appréciée/).length).toBeGreaterThan(0);
@@ -74,10 +79,11 @@ describe("LOT F — consolidation et constats", () => {
 
   it("confirme une faiblesse seulement par action explicite de l'auditeur avec sa justification", async () => {
     wrap(<LotFTab base={B} canWrite who="Auditeur" />);
-    await userEvent.click(screen.getByRole("tab", { name: "Registre des constats" }));
-    await userEvent.click(await screen.findByText("Paiement sans bon de réception"));
+    await userEvent.click(screen.getByRole("tab", { name: "Constats" }));
+    await screen.findByTestId("finding-panel");
+    await userEvent.click(await screen.findByRole("button", { name: "Confirmer la faiblesse" }));
     await userEvent.type(await screen.findByLabelText("Justification professionnelle"), "Exceptions établies et reliées à des preuves ; critère issu de la procédure.");
-    await userEvent.click(screen.getByRole("button", { name: "Confirmer la faiblesse" }));
+    await userEvent.click(screen.getByRole("button", { name: "Valider cette décision" }));
     await waitFor(() => expect(api).toHaveBeenCalledWith(`${B}/control/lotf/findings/f1/qualify`, expect.anything(), expect.objectContaining({ json: expect.objectContaining({ qualification: "confirmed" }) })));
   });
 });
@@ -93,7 +99,7 @@ describe("LOT F — matrice et rapports", () => {
 
   it("prévisualise sans enregistrer et signale un rapport non revu", async () => {
     wrap(<LotFTab base={B} canWrite who="Auditeur" />);
-    await userEvent.click(screen.getByRole("tab", { name: "Rapports" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Rapports et exports" }));
     expect(await screen.findByText(/DOCUMENT NON REVU/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Prévisualiser" }));
     expect(await screen.findByText(/non enregistrée/)).toBeTruthy();

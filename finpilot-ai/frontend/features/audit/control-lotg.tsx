@@ -10,6 +10,7 @@ import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states"
 import { api } from "@/lib/api";
 import { loose, s } from "./common";
 import { type CP, cyc, obj, rows, strs } from "./control-common";
+import { FormRow, Know, SubTabs } from "@/components/ds";
 
 /**
  * Étape III, LOT G — validation par cycle, réserves, appréciation globale, clôture technique de l'étape III et historique des preuves.
@@ -60,54 +61,99 @@ function Dashboard({ base }: { base: string }) {
   );
 }
 
+const STATE_TONE: Record<string, "ok" | "warn" | "neutral" | "info"> = { validated: "ok", in_review: "info", to_fix: "warn", reopened: "warn", to_review: "warn", draft: "neutral" };
+
 function Cycles({ base, canWrite, who }: CP) {
   const sc = useG(base, "scope");
   const [key, setKey] = useState("");
   const [note, setNote] = useState("");
   const [why, setWhy] = useState("");
   const call = useGCall(base);
-  const cur = key || s(rows(sc.data).find((c) => c.included)?.cycle_key, "");
+  const dash = useG(base, "dashboard");
+  const states = obj(obj(obj(dash.data).cycles).states);
+  const ordered = [...rows(sc.data)].sort((a, b) => Number(!!b.included) - Number(!!a.included));
+  const included = ordered.filter((c) => c.included);
+  const cur = key || s(included[0]?.cycle_key, "");
   const det = useG(base, cur ? `cycles/${cur}` : "scope");
   if (sc.isLoading) return <Loading />;
   const busy = det.isLoading || det.isFetching;
   const d = obj(det.data);
   const v = obj(d.validation);
   const res = obj(d.reserves);
+  const blockers = rows(res.integrity_blockers);
   const keep = [...rows(res.pending_work).map((p) => s(p.label)), ...strs(res.pending_stale_sources)];
-  const act = (path: string, json: Record<string, unknown>) => call.mutate({ path: `cycles/${cur}/${path}`, json: { author: who, ...json } });
+  const st = s(v.state, "draft");
+  const act = (path: string, json: Record<string, unknown>) => call.mutate({ path: `cycles/${cur}/${path}`, json: { author: who, ...json } }, { onSuccess: () => { setNote(""); } });
   return (
-    <div className="space-y-2" data-testid="lotg-cycles">
-      <Note>La validation signifie « dossier revu dans son état documenté » ; elle ne signifie pas que les contrôles sont efficaces.</Note>
-      <select className={fieldClass} aria-label="Cycle" value={cur} onChange={(e) => setKey(e.target.value)}>
-        {rows(sc.data).map((c) => <option key={s(c.cycle_key)} value={s(c.cycle_key)}>{cyc(c.cycle_key)}{c.included ? "" : " (non inclus)"}</option>)}
-      </select>
-      {busy ? <Loading /> : det.error ? <ErrorBox error={det.error} /> : v.cycle_key ? (
-        <Card>
-          <CardTitle>{cyc(v.cycle_key)} <Badge>{s(v.state_label)}</Badge></CardTitle>
-          {v.modified_since_validation ? <p className="text-xs text-amber-800">Dossier modifié depuis la validation : à revoir.</p> : null}
-          {v.excluded ? <p className="text-xs">Cycle exclu : {s(v.exclusion_justification)}</p> : null}
-          <p className="text-xs">Préparé par : {s(v.prepared_by, "—")} · Validé par : {s(v.reviewer, "—")}</p>
-          <p className="text-xs">Blocages d&apos;intégrité : {rows(res.integrity_blockers).map((b) => s(b.label)).join(" ; ") || "aucun"}</p>
-          <p className="text-xs">Travaux en suspens : {keep.join(" ; ") || "aucun"}</p>
-          <p className="text-xs">Limitations légitimes : {rows(res.legitimate_limitations).length}</p>
-          {canWrite && (
-            <div className="space-y-1">
-              <input className={fieldClass} aria-label="Note de validation ou motif" placeholder="Note de validation / motif (15 caractères au moins)" value={note} onChange={(e) => setNote(e.target.value)} />
-              <input className={fieldClass} aria-label="Justification des réserves" placeholder="Justification des réserves conservées (travaux en suspens)" value={why} onChange={(e) => setWhy(e.target.value)} />
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => act("submit", {})}>Soumettre à revue</Button>
-                <Button size="sm" onClick={() => act("to-fix", { note })}>Renvoyer à corriger</Button>
-                <Button size="sm" onClick={() => act("validate", { note, reserves: keep.map((l) => ({ label: l, note: why })) })}>Valider le dossier (autre personne)</Button>
-                <Button size="sm" onClick={() => act("reopen", { reason: note })}>Rouvrir</Button>
+    <div className="space-y-3" data-testid="lotg-cycles">
+      <Know title="Que signifie « valider un cycle » ?"><p>Valider un cycle signifie que son dossier a été relu dans l&apos;état où il est documenté. Cela ne signifie pas que les contrôles sont efficaces.</p></Know>
+      <div className="grid gap-3 md:grid-cols-[14rem_1fr]">
+        <ul className="space-y-1" aria-label="Cycles">
+          {ordered.map((c) => {
+            const on = s(c.cycle_key) === cur;
+            const cs = s(states[s(c.cycle_key)], "");
+            return (
+              <li key={s(c.cycle_key)}>
+                <button type="button" disabled={!c.included} onClick={() => setKey(s(c.cycle_key))} aria-pressed={on} className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm ${on ? "border-slate-900 bg-white font-semibold" : "border-slate-200 bg-slate-50 hover:bg-white"} disabled:opacity-50`}>
+                  <span>{cyc(c.cycle_key)}</span>
+                  {!c.included ? <span className="text-xs text-slate-500">hors périmètre</span> : cs ? <Badge tone={STATE_TONE[cs] ?? "neutral"}>{VSTATE[cs] ?? cs}</Badge> : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="space-y-3">
+          {busy ? <Loading /> : det.error ? <ErrorBox error={det.error} /> : !v.cycle_key ? <EmptyBox>Aucun cycle.</EmptyBox> : (
+            <Card>
+              <CardTitle>{cyc(v.cycle_key)} <Badge tone={STATE_TONE[st] ?? "neutral"}>{s(v.state_label)}</Badge></CardTitle>
+              {v.modified_since_validation ? <p className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">Le dossier a changé depuis la validation : il doit être relu à nouveau.</p> : null}
+              {v.excluded ? <p className="text-xs">Cycle exclu : {s(v.exclusion_justification)}</p> : null}
+              <p className="text-xs text-slate-600">Préparé par : {s(v.prepared_by, "—")} · Validé par : {s(v.reviewer, "—")}</p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div className={`rounded-lg border p-2 ${blockers.length ? "border-red-300 bg-red-50" : "border-slate-200"}`}><p className="text-xs font-semibold">À corriger obligatoirement</p><p className="text-sm">{blockers.length ? blockers.map((b) => s(b.label)).join(" ; ") : "Rien"}</p></div>
+                <div className={`rounded-lg border p-2 ${keep.length ? "border-amber-300 bg-amber-50" : "border-slate-200"}`}><p className="text-xs font-semibold">Travaux en suspens</p><p className="text-sm">{keep.length ? `${keep.length} à traiter ou à conserver comme réserve : ${keep.slice(0, 3).join(" ; ")}${keep.length > 3 ? " …" : ""}` : "Aucun"}</p></div>
+                <div className="rounded-lg border border-slate-200 p-2"><p className="text-xs font-semibold">Limitations connues</p><p className="text-sm">{rows(res.legitimate_limitations).length || "Aucune"}</p></div>
               </div>
-            </div>
+              {canWrite && !v.excluded && (
+                <div className="space-y-2 border-t border-slate-100 pt-2">
+                  {(st === "draft" || st === "to_fix" || st === "reopened") && <Button size="sm" onClick={() => act("submit", {})}>Soumettre à revue</Button>}
+                  {st === "in_review" && (
+                    <>
+                      <FormRow label="Note de validation" hint="15 caractères au moins. Le validateur doit être une autre personne que le préparateur."><input className={fieldClass} aria-label="Note de validation ou motif" value={note} onChange={(e) => setNote(e.target.value)} /></FormRow>
+                      {keep.length > 0 && <FormRow label="Pourquoi conserver ces travaux comme réserves ?"><input className={fieldClass} aria-label="Justification des réserves" value={why} onChange={(e) => setWhy(e.target.value)} /></FormRow>}
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" disabled={blockers.length > 0} onClick={() => act("validate", { note, reserves: keep.map((l) => ({ label: l, note: why })) })}>Valider le dossier (autre personne)</Button>
+                        <Button size="sm" variant="outline" onClick={() => act("to-fix", { note })}>Renvoyer à corriger</Button>
+                      </div>
+                    </>
+                  )}
+                  {(st === "validated" || st === "to_review") && (
+                    <>
+                      <FormRow label="Motif de la réouverture" hint="15 caractères au moins"><input className={fieldClass} aria-label="Note de validation ou motif" value={note} onChange={(e) => setNote(e.target.value)} /></FormRow>
+                      <Button size="sm" variant="outline" onClick={() => act("reopen", { reason: note })}>Rouvrir le dossier</Button>
+                    </>
+                  )}
+                </div>
+              )}
+            </Card>
           )}
-        </Card>
-      ) : <EmptyBox>Aucun cycle.</EmptyBox>}
-      {call.error && <ErrorBox error={call.error} />}
+          {call.error && <ErrorBox error={call.error} />}
+        </div>
+      </div>
     </div>
   );
 }
+
+const TODO: Record<string, string> = {
+  perimeter: "Décidez, dans « Dossier de planification », des cycles encore « à revoir ».",
+  integrity: "Corrigez les références invalides signalées dans « Validation des cycles ».",
+  cycles_validated: "Faites valider chaque cycle dans l'onglet « Validation des cycles ».",
+  appraisal: "Rédigez l'appréciation globale juste en dessous.",
+  pending: "Traitez ou conservez comme réserves les travaux en suspens de chaque cycle.",
+  evidence: "Réexaminez les preuves modifiées dans l'onglet « Preuves : alertes et historique ».",
+  matrix: "Enregistrez la revue de la matrice dans la carte « Livrables ».",
+  report: "Faites relire le rapport par une autre personne (Conclure › Constats et rapport › Rapports) et révisez-le s'il est obsolète.",
+};
 
 function Closure({ base, canWrite, who }: CP) {
   const q = useG(base, "closure");
@@ -115,66 +161,79 @@ function Closure({ base, canWrite, who }: CP) {
   const call = useGCall(base);
   const [note, setNote] = useState("");
   const [cycles, setCycles] = useState<string[]>([]);
-  const sc = useG(base, "scope");
   const [lim, setLim] = useState("");
+  const sc = useG(base, "scope");
   const dl = useG(base, "deliverables");
   const lg = useG(base, "legacy-status");
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
   const rd = obj(obj(q.data).readiness);
   const state = obj(rd.state);
+  const conds = rows(rd.conditions);
+  const missing = conds.filter((c) => !c.ok);
   return (
-    <div className="space-y-2" data-testid="lotg-closure">
-      <Note>{s(rd.note)}</Note>
+    <div className="space-y-3" data-testid="lotg-closure">
       <Card>
-        <CardTitle>Conditions de clôture <Badge>{s(state.state_label)}</Badge></CardTitle>
-        {rows(rd.conditions).map((c) => <p key={s(c.key)} className="text-xs">{c.ok ? "✔" : "✘"} {s(c.label)} — {s(c.detail)}</p>)}
-        {state.snapshot_hash ? <p className="text-xs">Empreinte de l&apos;instantané : {s(state.snapshot_hash)}</p> : null}
+        <CardTitle>{missing.length ? `Encore ${missing.length} point(s) avant la clôture` : "Tout est prêt pour la clôture"} <Badge tone={missing.length ? "warn" : "ok"}>{s(state.state_label)}</Badge></CardTitle>
+        <ul className="space-y-1.5">
+          {conds.map((c) => (
+            <li key={s(c.key)} className="flex gap-2 text-sm">
+              <span aria-hidden className={c.ok ? "text-emerald-600" : "text-amber-600"}>{c.ok ? "✔" : "●"}</span>
+              <span><span className={c.ok ? "text-slate-700" : "font-medium"}>{s(c.label)}</span> <span className="text-xs text-slate-500">— {s(c.detail)}</span>{!c.ok && TODO[s(c.key)] ? <span className="block text-xs text-amber-800">À faire : {TODO[s(c.key)]}</span> : null}</span>
+            </li>
+          ))}
+        </ul>
+        {state.snapshot_hash ? <p className="mt-1 text-xs text-slate-500">Empreinte de l&apos;instantané : {s(state.snapshot_hash)}</p> : null}
       </Card>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Card data-testid="lotg-deliverables">
+          <CardTitle>Livrables : matrice et rapport</CardTitle>
+          <p className="text-sm">Matrice : {s(obj(obj(dl.data).matrix).label)}</p>
+          <p className="text-sm">Rapport : {s(obj(obj(dl.data).report).label)}</p>
+          {canWrite && <Button size="sm" className="mt-2" onClick={() => call.mutate({ path: "matrix/review", json: { author: who, note: note || "Matrice revue dans son état courant, sans présumer de l'efficacité." } })}>Enregistrer la revue de la matrice</Button>}
+        </Card>
+        <Card data-testid="lotg-legacy">
+          <CardTitle>Anciennes saisies (AuditControl) <Badge>{s(obj(lg.data).mode_label)}</Badge></CardTitle>
+          <p className="text-sm">{s(obj(lg.data).legacy_controls)} ancienne(s) saisie(s) · {s(obj(lg.data).registry_controls)} contrôle(s) dans le registre. Modification des anciennes saisies : {obj(lg.data).legacy_writes_blocked ? "bloquée (consultation seule)" : "autorisée"}.</p>
+          {canWrite && !obj(lg.data).legacy_writes_blocked && <Button size="sm" variant="outline" className="mt-2" onClick={() => call.mutate({ path: "legacy/adopt", json: { author: who, reason: note } })}>Adopter le registre consolidé (non révocable)</Button>}
+        </Card>
+      </div>
       <Card>
-        <CardTitle>Appréciation globale (documentée par l&apos;auditeur ; aucune opinion générée)</CardTitle>
-        <p className="text-xs">Version {s(obj(ap.data).version)} · Limitations : {s(obj(obj(ap.data).content).limitations, "non renseignées")}</p>
+        <CardTitle>Appréciation globale</CardTitle>
+        <p className="text-xs text-slate-600">Rédigée par vous, sans opinion d&apos;audit générée. Version {s(obj(ap.data).version)} — limitations actuelles : {s(obj(obj(ap.data).content).limitations, "non renseignées")}</p>
         {canWrite && (
-          <div className="flex gap-2">
-            <input className={fieldClass} aria-label="Limitations globales" value={lim} onChange={(e) => setLim(e.target.value)} />
-            <Button size="sm" onClick={() => call.mutate({ path: "appraisal", method: "PUT", json: { author: who, limitations: lim } })}>Enregistrer l&apos;appréciation</Button>
+          <div className="mt-1 flex items-end gap-2">
+            <div className="flex-1"><FormRow label="Limitations globales"><input className={fieldClass} aria-label="Limitations globales" value={lim} onChange={(e) => setLim(e.target.value)} /></FormRow></div>
+            <Button size="sm" disabled={!lim.trim()} onClick={() => call.mutate({ path: "appraisal", method: "PUT", json: { author: who, limitations: lim } })}>Enregistrer</Button>
           </div>
         )}
       </Card>
-      <Card data-testid="lotg-deliverables">
-        <CardTitle>Livrables : matrice et rapport</CardTitle>
-        <p className="text-xs">Matrice : {s(obj(obj(dl.data).matrix).label)} · Rapport : {s(obj(obj(dl.data).report).label)}</p>
-        {canWrite && <Button size="sm" onClick={() => call.mutate({ path: "matrix/review", json: { author: who, note: note || "Matrice revue dans son état courant, sans présumer de l'efficacité." } })}>Enregistrer la revue de la matrice</Button>}
-      </Card>
-      <Card data-testid="lotg-legacy">
-        <CardTitle>Registre consolidé et anciennes saisies (AuditControl) <Badge>{s(obj(lg.data).mode_label)}</Badge></CardTitle>
-        <p className="text-xs">Anciennes saisies : {s(obj(lg.data).legacy_controls)} · Contrôles du registre : {s(obj(lg.data).registry_controls)} · Écritures AuditControl : {obj(lg.data).legacy_writes_blocked ? "bloquées (consultation seule)" : "autorisées"}</p>
-        {canWrite && !obj(lg.data).legacy_writes_blocked && <Button size="sm" onClick={() => call.mutate({ path: "legacy/adopt", json: { author: who, reason: note } })}>Adopter le registre consolidé (non révocable)</Button>}
-      </Card>
       {canWrite && (
         <Card>
-          <input className={fieldClass} aria-label="Note de clôture ou motif de réouverture" placeholder="Note de clôture / motif de réouverture (15 caractères au moins)" value={note} onChange={(e) => setNote(e.target.value)} />
-          <fieldset className="my-1 flex flex-wrap gap-3 text-xs"><legend className="font-semibold">Cycles à rouvrir (réouverture ciblée)</legend>
+          <CardTitle>Clôturer ou rouvrir</CardTitle>
+          <FormRow label="Note de clôture ou motif de réouverture" hint="15 caractères au moins"><input className={fieldClass} aria-label="Note de clôture ou motif de réouverture" value={note} onChange={(e) => setNote(e.target.value)} /></FormRow>
+          <fieldset className="my-2 flex flex-wrap gap-3 text-sm"><legend className="mb-1 text-xs font-medium text-slate-700">Cycles à rouvrir (réouverture ciblée)</legend>
             {rows(sc.data).filter((c) => c.included).map((c) => (
               <label key={s(c.cycle_key)} className="flex items-center gap-1"><input type="checkbox" checked={cycles.includes(s(c.cycle_key))} onChange={(e) => setCycles(e.target.checked ? [...cycles, s(c.cycle_key)] : cycles.filter((k) => k !== s(c.cycle_key)))} />{cyc(c.cycle_key)}</label>
             ))}
           </fieldset>
-          <div className="mt-1 flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={!rd.ready} onClick={() => call.mutate({ path: "closure/close", json: { author: who, note } })}>Clôturer techniquement l&apos;étape III</Button>
-            <Button size="sm" onClick={() => call.mutate({ path: "closure/reopen", json: { author: who, reason: note, cycles } })}>Rouvrir (ciblé)</Button>
+            <Button size="sm" variant="outline" onClick={() => call.mutate({ path: "closure/reopen", json: { author: who, reason: note, cycles } })}>Rouvrir (ciblé)</Button>
           </div>
+          <p className="mt-2 text-xs text-slate-500">{s(rd.note)}</p>
         </Card>
       )}
       <Card>
         <CardTitle>Historique des clôtures et réouvertures</CardTitle>
-        {!rows(obj(q.data).history).length ? <EmptyBox>Aucune clôture.</EmptyBox> : rows(obj(q.data).history).map((h) => <p key={s(h.id)} className="text-xs">#{s(h.seq)} {s(h.kind) === "closed" ? "Clôture" : "Réouverture"} — {s(h.author)} — {s(h.reason)} {h.snapshot_hash ? `— ${s(h.snapshot_hash)} (${s(h.immutable_check)})` : ""}</p>)}
+        {!rows(obj(q.data).history).length ? <EmptyBox>Aucune clôture.</EmptyBox> : rows(obj(q.data).history).map((h) => <p key={s(h.id)} className="text-xs">#{s(h.seq)} {s(h.kind) === "closed" ? "Clôture" : "Réouverture"} — {s(h.author)} — {s(h.reason)} {h.snapshot_hash ? `— empreinte ${s(h.snapshot_hash).slice(0, 12)}… (${s(h.immutable_check)})` : ""}</p>)}
       </Card>
       {call.error && <ErrorBox error={call.error} />}
     </div>
   );
 }
 
-function AlertRow({ base, p, canWrite, who }: { base: string; p: Record<string, unknown>; canWrite: boolean; who: string }) {
+export function AlertRow({ base, p, canWrite, who }: { base: string; p: Record<string, unknown>; canWrite: boolean; who: string }) {
   const call = useGCall(base);
   const [dec, setDec] = useState("maintained");
   const [why, setWhy] = useState("");
@@ -239,9 +298,7 @@ export function LotGTab(p: CP) {
   const [t, setT] = useState<(typeof TABS)[number][0]>("dashboard");
   return (
     <div className="space-y-2" data-testid="lotg-tab">
-      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Validation et clôture">
-        {TABS.map(([k, l]) => <Button key={k} size="sm" variant={t === k ? "primary" : "outline"} role="tab" aria-selected={t === k} onClick={() => setT(k)}>{l}</Button>)}
-      </div>
+      <SubTabs label="Validation et clôture" tabs={TABS} value={t} onChange={setT} />
       {t === "dashboard" && <Dashboard base={p.base} />}
       {t === "cycles" && <Cycles {...p} />}
       {t === "closure" && <Closure {...p} />}

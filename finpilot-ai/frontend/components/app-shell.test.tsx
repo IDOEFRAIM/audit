@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PANIERS, PINNED, findCurrent } from "@/lib/nav";
+import { STAGES, WORKSPACE, findCurrent } from "@/lib/nav";
 import { AppShell } from "./app-shell";
 
 const push = vi.hoisted(() => vi.fn());
@@ -30,45 +30,41 @@ const show = () => {
 };
 afterEach(() => { vi.unstubAllGlobals(); push.mockClear(); path.value = "/audit/cycles"; });
 
-describe("navigation en paniers", () => {
-  it("5 paniers chronologiques dans l'ordre méthodologique, aucun écran existant perdu", () => {
-    expect(PANIERS.map((p) => p.label)).toEqual([
-      "Mission & Cadrage", "Planification & Risques", "Contrôle des Cycles", "Synthèse & Supervision", "Rapports & Clôture",
+describe("navigation : espace mission et 7 étapes", () => {
+  it("7 étapes dans l'ordre de la méthodologie, aucun écran existant perdu, un seul emplacement par écran", () => {
+    expect(STAGES.map((p) => p.label)).toEqual([
+      "Planification", "Prise de connaissance", "Évaluation du contrôle interne", "Tests d'audit", "Analyse des constats", "Rapport d'audit", "Suivi des recommandations",
     ]);
-    expect(PANIERS[1].items.map((i) => i.label)).toEqual([
-      "Dossier de planification", "Dossier de prise de connaissance", "Prise de connaissance (notes libres)", "Vue d'ensemble & Diagnostic", "Planification & Seuils", "Contrôle interne", "Évaluation du contrôle interne", "Investigations",
-    ]);
-    expect(PANIERS[0].items.map((i) => i.label)).toEqual(["Accueil de la mission", "Dossiers & Paramètres", "Imports", "Versions de balance", "Documents"]);
-    expect(PANIERS[2].items.map((i) => i.label)).toEqual(["Contrôle des cycles", "Rapprochement bancaire", "Pièces & circularisation"]);
-    const hrefs = PANIERS.flatMap((p) => p.items.map((i) => i.href));
-    for (const h of ["/audit", "/dossiers", "/imports", "/documents", "/revue-analytique", "/investigations", "/anomalies", "/rapports"]) {
+    expect(STAGES[3].items.map((i) => i.label)).toEqual(["Contrôle des cycles", "Rapprochement bancaire", "Pièces et circularisation", "Anomalies"]);
+    const hrefs = [...WORKSPACE, ...STAGES.flatMap((p) => p.items)].filter((i) => !i.soon).map((i) => i.href);
+    for (const h of ["/audit", "/dossiers", "/imports", "/documents", "/revue-analytique", "/investigations", "/anomalies", "/rapports", "/audit/connaissance", "/audit/controle-interne", "/audit/versions"]) {
       expect(hrefs).toContain(h);
     }
-    expect(new Set(hrefs).size).toBe(hrefs.length); // un écran = un seul panier
-    expect(PINNED.map((i) => i.label)).toEqual(["Vue d'ensemble & Diagnostic", "Contrôle des cycles", "Anomalies"]); // Imports (usage unique) n'y est plus
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+    expect(WORKSPACE.filter((i) => i.soon).map((i) => i.label)).toEqual(["Travaux à revoir"]); // fonctionnalité non développée : signalée
+    expect(STAGES.find((p) => p.partial)?.label).toBe("Tests d'audit");
   });
 
   it("l'écran courant est le plus spécifique (/audit/cycles ≠ /audit)", () => {
-    expect(findCurrent("/audit/cycles")?.panier.id).toBe("cycles");
-    expect(findCurrent("/audit")?.panier.id).toBe("mission");
-    expect(findCurrent("/anomalies")?.panier.id).toBe("supervision");
+    expect(findCurrent("/audit/cycles")?.stage?.id).toBe("tests");
+    expect(findCurrent("/audit")?.stage).toBeNull();
+    expect(findCurrent("/anomalies")?.stage?.id).toBe("tests");
+    expect(findCurrent("/audit/connaissance")?.item.legacy).toBe(true);
     expect(findCurrent("/parametres")).toBeNull();
   });
 
-  it("une seule navigation : barre latérale, sans barre de paniers ni sous-onglets en haut", () => {
+  it("deux navigations : l'espace mission et les 7 étapes (seule l'étape courante est dépliée), sans bandeau de démonstration en double", () => {
     show();
-    const pinned = screen.getByRole("navigation", { name: "Écrans épinglés" });
-    expect(within(pinned).getAllByRole("link")).toHaveLength(3);
-    const side = screen.getByRole("navigation", { name: "Paniers de la mission" });
-    expect(within(side).getAllByRole("link", { name: /Mission & Cadrage|Planification & Risques|Contrôle des Cycles|Synthèse & Supervision|Rapports & Clôture/ })).toHaveLength(5);
-    expect(within(side).getByRole("link", { name: "Contrôle des cycles" })).toHaveAttribute("aria-current", "page"); // panier 3 déplié
-    expect(within(side).getByRole("link", { name: "Rapprochement bancaire" })).toBeInTheDocument();
-    expect(within(side).queryByRole("link", { name: "Documents" })).not.toBeInTheDocument(); // panier 1 replié
-    expect(screen.queryByRole("navigation", { name: "Changer de panier" })).not.toBeInTheDocument();
+    const space = screen.getByRole("navigation", { name: "Espace de la mission" });
+    expect(within(space).getAllByRole("link")).toHaveLength(WORKSPACE.filter((i) => !i.soon).length);
+    expect(within(space).getByText("À venir")).toBeInTheDocument();
+    const side = screen.getByRole("navigation", { name: "Étapes de la démarche d'audit" });
+    expect(within(side).getByRole("link", { name: /Tests d'audit/ })).toHaveAttribute("aria-current", "true");
+    expect(within(side).getByRole("link", { name: "Contrôle des cycles" })).toHaveAttribute("aria-current", "page");
+    expect(within(side).getByRole("link", { name: /Rapprochement bancaire/ })).toBeInTheDocument();
+    expect(within(side).queryByRole("link", { name: /Dossier de planification/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole("navigation")).toHaveLength(2);
-    // ni raccourcis ni statut technique en bas de la barre latérale
     expect(screen.queryByText(/Alt\+1/)).not.toBeInTheDocument();
-    expect(screen.queryByText("Connecté")).not.toBeInTheDocument();
   });
 
   it("barre supérieure unique : dossier › mission | période | seuil | avancement, assistant", async () => {
@@ -81,10 +77,9 @@ describe("navigation en paniers", () => {
     expect(await screen.findByRole("status", { name: "Serveur connecté" })).toBeInTheDocument(); // point de connexion à côté du dossier
   });
 
-  it("avancement de la barre du haut : n/5, comme les 5 paniers", async () => {
+  it("avancement de la barre du haut : n/7, comme les 7 étapes du menu", async () => {
     show();
-    expect(await screen.findByText("1/5")).toBeInTheDocument();
-    expect(screen.queryByText(/\/7/)).not.toBeInTheDocument();
+    expect(await screen.findByText("0/7")).toBeInTheDocument();
   });
 
   it("assistant : bouton global qui ouvre un tiroir (Alt+A), sans quitter l'écran", async () => {
@@ -99,10 +94,10 @@ describe("navigation en paniers", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("Alt+1 à Alt+5 changent de panier", () => {
+  it("Alt+1 à Alt+7 changent d'étape", () => {
     show();
     fireEvent.keyDown(window, { key: "4", altKey: true });
-    expect(push).toHaveBeenCalledWith("/anomalies");
+    expect(push).toHaveBeenCalledWith("/audit/cycles");
     fireEvent.keyDown(window, { key: "4" }); // sans Alt : ignoré (saisie de texte)
     expect(push).toHaveBeenCalledTimes(1);
   });

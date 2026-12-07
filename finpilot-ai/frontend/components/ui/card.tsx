@@ -6,7 +6,7 @@ import { InfoTip } from "./info-tip";
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("rounded-xl border border-slate-200 bg-white p-5 shadow-sm", className)} {...props} />
+    <div className={cn("rounded-md border border-slate-200 bg-white p-4", className)} {...props} />
   );
 }
 
@@ -34,11 +34,13 @@ export function PageHeader({
   subtitle,
   info,
   infoTone,
+  crumbs,
 }: {
   title: string;
   subtitle?: string;
   info?: ReactNode;
   infoTone?: "info" | "warn";
+  crumbs?: { label: string }[];
 }) {
   const embedded = useContext(EmbeddedContext);
   const tip = info ? <InfoTip tone={infoTone}>{info}</InfoTip> : null;
@@ -52,12 +54,13 @@ export function PageHeader({
     );
   }
   return (
-    <header className="mb-4">
+    <header className="mb-4 border-b border-slate-200 pb-3">
+      {crumbs && crumbs.length > 0 && <p className="mb-1 text-xs text-slate-500">{crumbs.map((c) => c.label).join(" / ")}</p>}
       <div className="flex items-center gap-2">
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-navy-900">{title}</h1>
         {tip}
       </div>
-      {subtitle ? <p className="mt-1 text-sm text-slate-600">{subtitle}</p> : null}
+      {subtitle ? <p className="mt-0.5 max-w-3xl text-sm text-slate-600">{subtitle}</p> : null}
     </header>
   );
 }

@@ -15,13 +15,13 @@ import { useMission } from "@/lib/mission-context";
 import { useOrg } from "@/lib/org-context";
 import { cn } from "@/lib/utils";
 
-/** Avancement de la mission en 5 étapes, les mêmes que les 5 paniers du menu. */
+/** Avancement de la mission en 7 étapes, les mêmes que dans le menu. */
 function MissionProgress({ base }: { base: string }) {
   const { steps } = useMissionSteps(base);
   if (!steps) return null;
   const done = steps.filter((x) => x.state === "done").length;
   return (
-    <div className="flex items-center gap-2" title="Étapes de la mission faites (les 5 paniers du menu)">
+    <div className="flex items-center gap-2" title="Étapes de la démarche terminées (sur 7)">
       <span className="w-24"><ProgressBar done={done} total={steps.length} label="Avancement de la mission" /></span>
       <span className="text-xs font-medium tabular">{done}/{steps.length}</span>
     </div>
@@ -112,10 +112,10 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       )}
       {current && (
         <>
-          <span className="hidden text-xs text-slate-600 lg:inline">
+          <span className="hidden text-xs text-slate-600 2xl:inline">
             {current.date_from} → {current.date_to}
           </span>
-          <span className="hidden text-xs text-slate-600 lg:inline">
+          <span className="hidden text-xs text-slate-600 2xl:inline">
             Seuil global <strong className="tabular text-slate-900">{money(current.materiality)}</strong>
           </span>
           {current.status === "closed" && <StatusChip status="validated" label="Clôturée" />}
@@ -124,7 +124,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       )}
       <div className="ml-auto flex items-center gap-2">
         {current?.status === "open" && (
-          <label className="hidden items-center gap-1 text-xs text-slate-600 xl:flex">
+          <label className="hidden items-center gap-1 text-xs text-slate-600 xl:flex" title="Nom enregistré comme auteur de vos travaux. Déclaratif : il n'est pas authentifié.">
             Intervenant
             <input
               aria-label="Intervenant (nom enregistré sur les travaux)"

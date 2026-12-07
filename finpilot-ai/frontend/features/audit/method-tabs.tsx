@@ -6,68 +6,34 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states";
-import { StatusChip, type Status } from "@/components/ui/status";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/utils";
-import { nextStep, missionSteps, type StepState } from "./steps";
+import { z } from "zod";
+import { missionSteps, withRealWork } from "./steps";
 import { Limit, RISK, RISK_TONE, type Row, areaCls, asRows, loose, looseList, s } from "./common";
 
-const STATE: Record<StepState, { label: string; status: Status }> = {
-  done: { label: "Faite", status: "validated" },
-  in_progress: { label: "En cours", status: "progress" },
-  not_started: { label: "À faire", status: "todo" },
-};
+/** Données réelles des étapes II et III (contrats existants, lecture seule), partagées par la barre du haut et la vue d'ensemble. */
+export function useRealWorkData(base: string | null) {
+  const useGet = (key: string, path: string) => useQuery({ queryKey: ["cockpit", base, key], queryFn: () => api(`${base}/${path}`, z.unknown()), enabled: base != null, retry: false });
+  return { kn: useGet("kn", "knowledge/dossier"), review: useGet("review", "knowledge/review"), qci: useGet("qci", "control/qci/dashboard"), ic: useGet("ic", "control/dashboard"), g3: useGet("lotg", "control/lotg/dashboard"), scope: useGet("scope", "control/lotg/scope") };
+}
+const o = (v: unknown): Row => (v && typeof v === "object" && !Array.isArray(v) ? (v as Row) : {});
 
-/** Données des 5 étapes de la mission (partagées avec la barre supérieure par la même clé de requête). */
+/** Données des 7 étapes de la démarche (partagées avec la barre supérieure par la même clé de requête). */
 export function useMissionSteps(base: string | null) {
   const q = useQuery({
     queryKey: ["audit-phases", base],
     queryFn: () => api(`${base}/phases`, looseList),
     enabled: base != null,
   });
-  return { ...q, steps: q.data ? missionSteps(q.data) : null };
-}
-
-/**
- * Les 5 étapes de la mission, identiques aux 5 paniers du menu, avec l'avancement factuel de chacune
- * (comptage de ce qui est saisi, sans jugement). Chaque carte ouvre l'écran correspondant.
- */
-export function StepStrip({ base, onGo }: { base: string; onGo: (href: string) => void }) {
-  const { steps } = useMissionSteps(base);
-  if (!steps) return null;
-  const next = nextStep(steps);
-  return (
-    <div className="space-y-2">
-      <ol aria-label="Étapes de la mission" className="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
-        {steps.map((st) => (
-          <li key={st.n}>
-            <button
-              type="button"
-              className={cn(
-                "h-full w-full rounded-md border bg-white p-3 text-left text-xs hover:bg-slate-50",
-                next?.n === st.n ? "border-slate-900" : "border-slate-200",
-              )}
-              onClick={() => onGo(st.href)}
-            >
-              <span className="font-semibold">{st.n}. {st.label}</span>
-              <span className="mt-1 block"><StatusChip status={STATE[st.state].status} label={STATE[st.state].label} /></span>
-              <span className="mt-1 block text-slate-600">{st.detail}</span>
-              {st.parts.length > 1 && (
-                <span className="mt-1 block space-y-0.5 text-[11px] text-slate-500">
-                  {st.parts.map((p) => <span key={p} className="block">{p}</span>)}
-                </span>
-              )}
-            </button>
-          </li>
-        ))}
-      </ol>
-      {next && (
-        <p className="text-sm text-slate-700">
-          Par où commencer : <button type="button" className="font-medium underline" onClick={() => onGo(next.href)}>{next.n}. {next.label}</button>
-        </p>
-      )}
-    </div>
-  );
+  const w = useRealWorkData(base);
+  const qcs = o(o(w.qci.data).counts);
+  const steps = q.data
+    ? withRealWork(missionSteps(q.data), {
+        knowledge: w.kn.data ? { counts: o(o(w.kn.data).counts), review: o(w.review.data) } : null,
+        control: w.ic.data ? { controls: Number(o(o(w.ic.data).controls).total ?? 0), candidates: Number(o(o(o(w.ic.data).candidates).by_state).candidate ?? 0), qciFilled: Number(qcs.filled ?? 0), qciTotal: Number(qcs.questions ?? 0), closed: o(o(w.g3.data).step3).state === "closed" } : null,
+      })
+    : null;
+  return { ...q, steps };
 }
 
 /** Étape 2 : prise de connaissance, sections rédigées par l'auditeur. */

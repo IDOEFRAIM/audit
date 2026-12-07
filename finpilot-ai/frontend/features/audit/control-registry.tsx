@@ -9,6 +9,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states";
 import { api } from "@/lib/api";
 import { type Row, s } from "./common";
+import { Stat } from "@/components/ds";
 import { BASIS, CTYPE, type CP, MODE, REVIEW, SourceBadge, Statuses, cyc, obj, rows, strs, useC, useCCall } from "./control-common";
 
 const looseAny = z.unknown();
@@ -28,60 +29,70 @@ function Context({ c }: { c: Row }) {
 export function CandidateCard({ c, controls, call, canWrite, who }: { c: Row; controls: Row[]; call: ReturnType<typeof useCCall>; canWrite: boolean; who: string }) {
   const [note, setNote] = useState("");
   const [target, setTarget] = useState("");
+  const [more, setMore] = useState(false);
+  const [detail, setDetail] = useState(false);
   const id = s(c.id);
-  const act = (path: string, json: Record<string, unknown> = {}) => call.mutate({ path: `candidates/${id}/${path}`, json: { author: who, ...json } }, { onSuccess: () => setNote("") });
+  const act = (path: string, json: Record<string, unknown> = {}) => call.mutate({ path: `candidates/${id}/${path}`, json: { author: who, ...json } }, { onSuccess: () => { setNote(""); setMore(false); } });
   const srcState = s(c.source_state, "up_to_date");
   const history = rows(c.text_history);
+  const similar = rows(c.similar_controls);
+  const done = c.state !== "candidate";
   return (
     <Card data-testid="candidate-card">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone="info">{s(c.kind_label)}</Badge>
-        <Badge>{BASIS[s(c.basis, "")] ?? s(c.basis)}</Badge>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">{s(c.text)}</p>
+          <p className="mt-0.5 text-xs text-slate-500">{s(c.kind_label)}{c.cycle_key ? ` · ${cyc(c.cycle_key)}` : ""} · {BASIS[s(c.basis, "")] ?? s(c.basis)}</p>
+        </div>
         <Badge tone={c.state === "linked" ? "ok" : c.state === "rejected" ? "neutral" : "warn"}>{s(c.state_label)}</Badge>
-        <SourceBadge state={srcState} label={c.source_state_label} />
-        {c.cycle_key ? <span className="text-xs text-slate-500">{cyc(c.cycle_key)}</span> : null}
       </div>
-      <p className="mt-2 text-sm font-medium">{s(c.text)}</p>
-      <Context c={c} />
-      <p className="text-xs text-slate-500">
-        Source : {s(obj(c.source_ref).label)} · version {s(obj(c.source_ref).version)}
-        {c.replaced_by_key ? ` · remplacée par ${s(c.replaced_by_key)}` : ""}
-      </p>
-      {history.length > 0 && (
-        <details className="mt-1 text-xs text-slate-600">
-          <summary>Formulations antérieures ({history.length})</summary>
-          <ul className="list-disc pl-5">{history.map((h, i) => <li key={i}>{s(h.text)} <span className="text-slate-400">(remplacée le {s(h.replaced_at).slice(0, 10)})</span></li>)}</ul>
-        </details>
-      )}
-      {c.state === "rejected" && <p className="text-xs text-slate-600">Écarté : {s(c.reject_reason)}</p>}
-      {rows(c.similar_controls).length > 0 && (
-        <div className="mt-1 rounded border border-blue-200 bg-blue-50 p-2 text-xs" data-testid="similar-proposals">
-          Proposition de rapprochement (similitude textuelle, non une identité) :{" "}
-          {rows(c.similar_controls).map((m) => (
+      {srcState !== "up_to_date" && <div className="mt-1"><SourceBadge state={srcState} label={c.source_state_label} /></div>}
+      {c.state === "rejected" && <p className="mt-1 text-xs text-slate-600">Écarté : {s(c.reject_reason)}</p>}
+      {similar.length > 0 && (
+        <div className="mt-2 rounded-lg border border-sky-200 bg-sky-50 p-2 text-xs" data-testid="similar-proposals">
+          Ce contrôle ressemble à un contrôle déjà enregistré (similitude de texte, non une identité) :{" "}
+          {similar.map((m) => (
             <span key={s(m.id)} className="mr-2">
               « {s(m.title)} » ({s(m.score)}){" "}
-              {canWrite && <button type="button" className="underline" onClick={() => act("link", { control_id: m.id })}>Associer</button>}
+              {canWrite && <button type="button" className="font-medium underline" onClick={() => act("link", { control_id: m.id })}>Associer</button>}
             </span>
           ))}
         </div>
       )}
-      {canWrite && (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {c.state === "candidate" && (
-            <>
-              <Button size="sm" onClick={() => act("confirm")}>Confirmer comme contrôle</Button>
-              <select className={`${fieldClass} !w-56`} value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Associer à un contrôle existant">
-                <option value="">Associer à un contrôle…</option>
-                {controls.map((k) => <option key={s(k.id)} value={s(k.id)}>{s(k.title)}</option>)}
-              </select>
-              <Button size="sm" variant="outline" disabled={!target} onClick={() => act("link", { control_id: target })}>Associer</Button>
-            </>
+      <button type="button" className="mt-1 text-xs text-slate-500 underline" aria-expanded={detail} onClick={() => setDetail(!detail)}>{detail ? "Masquer le détail" : "Voir le détail (source, contexte, historique)"}</button>
+      {detail && (
+        <div className="mt-1 space-y-1 border-l-2 border-slate-200 pl-3">
+          <Context c={c} />
+          <p className="text-xs text-slate-500">Source : {s(obj(c.source_ref).label)} · version {s(obj(c.source_ref).version)}{c.replaced_by_key ? ` · remplacée par ${s(c.replaced_by_key)}` : ""}</p>
+          {history.length > 0 && (
+            <ul className="list-disc pl-5 text-xs text-slate-600">{history.map((h, i) => <li key={i}>{s(h.text)} <span className="text-slate-400">(remplacée le {s(h.replaced_at).slice(0, 10)})</span></li>)}</ul>
           )}
-          {c.state === "linked" && <Button size="sm" variant="outline" onClick={() => act("dissociate", { note: note || undefined })}>Dissocier</Button>}
-          {c.state === "rejected" && <Button size="sm" variant="outline" onClick={() => act("restore")}>Rétablir</Button>}
-          {srcState !== "up_to_date" && <Button size="sm" variant="outline" onClick={() => act("acknowledge", { note: note || undefined })}>Prendre en compte le changement</Button>}
-          {c.state === "candidate" && <Button size="sm" variant="ghost" disabled={note.trim().length < 5} onClick={() => act("reject", { note })}>Écarter (motif requis)</Button>}
-          <input className={`${fieldClass} !w-60`} placeholder="Motif ou note" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Motif ou note" />
+        </div>
+      )}
+      {canWrite && (
+        <div className="mt-2 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {c.state === "candidate" && <Button size="sm" onClick={() => act("confirm")}>Confirmer comme contrôle</Button>}
+            {c.state === "candidate" && <Button size="sm" variant="outline" aria-expanded={more} onClick={() => setMore(!more)}>Autres actions ▾</Button>}
+            {c.state === "linked" && <Button size="sm" variant="outline" onClick={() => act("dissociate", { note: note || undefined })}>Dissocier</Button>}
+            {c.state === "rejected" && <Button size="sm" variant="outline" onClick={() => act("restore")}>Rétablir</Button>}
+            {srcState !== "up_to_date" && <Button size="sm" variant="outline" onClick={() => act("acknowledge", { note: note || undefined })}>Prendre en compte le changement</Button>}
+          </div>
+          {more && !done && (
+            <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <select className={`${fieldClass} !w-64`} value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Associer à un contrôle existant">
+                  <option value="">Associer à un contrôle existant…</option>
+                  {controls.map((k) => <option key={s(k.id)} value={s(k.id)}>{s(k.title)}</option>)}
+                </select>
+                <Button size="sm" variant="outline" disabled={!target} onClick={() => act("link", { control_id: target })}>Associer</Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input className={`${fieldClass} !w-72`} placeholder="Pourquoi écarter ce contrôle ? (5 caractères au moins)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Motif ou note" />
+                <Button size="sm" variant="ghost" disabled={note.trim().length < 5} onClick={() => act("reject", { note })}>Écarter (motif requis)</Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </Card>
@@ -91,7 +102,7 @@ export function CandidateCard({ c, controls, call, canWrite, who }: { c: Row; co
 const KINDS: Record<string, string> = { process_node: "Cartographie", procedure_step: "Procédure", observation: "Observation", interview: "Entretien", system: "Système", legacy_control: "Ancienne saisie" };
 
 export function Candidates({ base, canWrite, who }: CP) {
-  const [state, setState] = useState("");
+  const [state, setState] = useState("candidate");
   const [kind, setKind] = useState("");
   const [src, setSrc] = useState("");
   const [q, setQ] = useState("");
@@ -104,11 +115,9 @@ export function Candidates({ base, canWrite, who }: CP) {
   const controls = rows(ctl.data);
   return (
     <div className="space-y-3" data-testid="candidates-tab">
-      <p className="text-sm text-slate-600">
-        Formulations de contrôle relevées dans l&apos;étape II (cartographies, procédures, entretiens, observations, systèmes). Elles ne sont ni modifiées ni
-        supprimées ; l&apos;auditeur confirme, associe, fusionne ou écarte. Les anciennes saisies sont traitées dans « Reprise de l&apos;historique ».
-      </p>
+      <p className="text-sm text-slate-700">Pour chaque contrôle repéré : <strong>confirmez-le</strong> s&apos;il s&apos;agit bien d&apos;un contrôle, <strong>associez-le</strong> à un contrôle déjà enregistré, ou <strong>écartez-le</strong> en disant pourquoi. Rien n&apos;est supprimé.</p>
       <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Filtres des candidats">
+        <Stat label={state === "candidate" ? "à traiter" : "affichés"} value={items.length} tone={state === "candidate" && items.length ? "warn" : "ok"} />
         <input className={`${fieldClass} !w-56`} placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Recherche" />
         <select className={`${fieldClass} !w-44`} value={state} onChange={(e) => setState(e.target.value)} aria-label="Filtre par état"><option value="">Tous les états</option><option value="candidate">À traiter</option><option value="linked">Rattachés</option><option value="rejected">Écartés</option></select>
         <select className={`${fieldClass} !w-44`} value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Filtre par origine"><option value="">Toutes les origines</option>{Object.entries(KINDS).filter(([k]) => k !== "legacy_control").map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>

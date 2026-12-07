@@ -9,6 +9,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states";
 import { API_BASE, api } from "@/lib/api";
 import { loose, s } from "./common";
+import { SubTabs } from "@/components/ds";
 import { type CP, obj, rows, strs } from "./control-common";
 import { useL } from "./control-lotc-common";
 import { useD, useDCall } from "./control-lotd-common";
@@ -251,7 +252,7 @@ function AuthTests({ base }: { base: string }) {
   if (q.error) return <ErrorBox error={q.error} />;
   return (
     <div className="space-y-2" data-testid="auth-tests">
-      <Note>Les tests d&apos;autorisation utilisent le moteur du LOT C (onglet « Tests de conformité ») : attributs auth_*, résultats ic_result, exceptions ic_exception. Aucun second moteur.</Note>
+      <Note>Les tests d&apos;autorisation utilisent les mêmes outils que les tests de conformité (onglet « Tests de conformité ») : mêmes attributs, résultats et exceptions. Aucun second outil.</Note>
       {!rows(q.data).length ? <EmptyBox>Aucun test d&apos;autorisation.</EmptyBox> : rows(q.data).map((t) => <p key={s(t.id)} className="text-xs">{s(t.title)} — {s(t.work_state_label)} — {s(t.conclusion_label)} — exceptions {s(obj(t.stats).exception_results, "0")}</p>)}
     </div>
   );
@@ -375,9 +376,7 @@ function Exports({ base }: { base: string }) {
 
 function Tabs<T extends string>({ tabs, value, onChange, id }: { tabs: readonly (readonly [T, string])[]; value: T; onChange: (t: T) => void; id: string }) {
   return (
-    <div className="flex flex-wrap gap-1" role="tablist" aria-label={id}>
-      {tabs.map(([k, l]) => <Button key={k} size="sm" variant={value === k ? "primary" : "outline"} role="tab" aria-selected={value === k} onClick={() => onChange(k)}>{l}</Button>)}
-    </div>
+    <SubTabs label={id} tabs={tabs} value={value} onChange={onChange} />
   );
 }
 

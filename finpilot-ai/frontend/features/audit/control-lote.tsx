@@ -9,6 +9,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states";
 import { API_BASE, api } from "@/lib/api";
 import { loose, s } from "./common";
+import { SubTabs } from "@/components/ds";
 import { type CP, obj, rows, strs } from "./control-common";
 import { useActors } from "./control-lotd-forms";
 
@@ -352,9 +353,7 @@ export function LotETab(p: CP) {
   const [t, setT] = useState<(typeof TABS)[number][0]>("dashboard");
   return (
     <div className="space-y-2" data-testid="lote-tab">
-      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Contrôles informatiques">
-        {TABS.map(([k, l]) => <Button key={k} size="sm" variant={t === k ? "primary" : "outline"} role="tab" aria-selected={t === k} onClick={() => setT(k)}>{l}</Button>)}
-      </div>
+      <SubTabs label="Contrôles informatiques" tabs={TABS} value={t} onChange={setT} />
       {t === "dashboard" && <Dashboard base={p.base} />}
       {t === "systems" && <Systems {...p} />}
       {t === "access" && <Access {...p} />}

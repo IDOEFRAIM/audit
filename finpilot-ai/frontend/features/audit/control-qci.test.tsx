@@ -120,6 +120,19 @@ describe("Questionnaire de contrôle interne (étape III, lot B)", () => {
     expect(within(det).getByRole("button", { name: "Suivante →" })).toBeEnabled();
   });
 
+  it("détail ancré à côté du tableau : la liste garde sa position, le tableau se resserre, Échap ferme", async () => {
+    renderTab();
+    const table = await screen.findByRole("table", { name: "Questionnaire de contrôle interne" });
+    expect(within(table).getByRole("columnheader", { name: "Observations" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Ouvrir la question B8" }));
+    const panel = await screen.findByRole("complementary", { name: "Question B8" });
+    expect(screen.getByRole("table", { name: "Questionnaire de contrôle interne" })).toBeInTheDocument(); // toujours visible
+    expect(within(screen.getByRole("table", { name: "Questionnaire de contrôle interne" })).queryByRole("columnheader", { name: "Observations" })).not.toBeInTheDocument();
+    expect(within(panel).getByTestId("answer-more")).toBeInTheDocument(); // compléments repliés par défaut : essentiel d'abord
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("complementary", { name: "Question B8" })).not.toBeInTheDocument();
+  });
+
   it("détail : alerte de source modifiée et reconfirmation motivée", async () => {
     renderTab();
     await userEvent.click(await screen.findByRole("button", { name: "Ouvrir la question B8" }));
@@ -166,7 +179,7 @@ describe("Questionnaire de contrôle interne (étape III, lot B)", () => {
 
   it("préparation du LOT C : propositions sans test ni échantillon, décision de l'auditeur", async () => {
     renderTab();
-    await userEvent.click(await screen.findByRole("button", { name: "Préparation des tests (LOT C)" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Préparation des tests" }));
     const card = await screen.findByTestId("readiness-card");
     expect(card).toHaveTextContent(/Fréquence : Inconnue/);
     expect(card).toHaveTextContent(/Réponses uniquement déclaratives/);

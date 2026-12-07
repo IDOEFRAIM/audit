@@ -216,22 +216,22 @@ describe("AuditView", () => {
     });
   });
 
-  it("accueil de la mission : 5 étapes, les mêmes que les 5 paniers, et par où commencer", async () => {
+  it("accueil de la mission : cockpit avec les 7 étapes, des actions à faire déterministes et le chemin vers les preuves", async () => {
     mock([]);
     show();
-    const strip = await screen.findByRole("list", { name: "Étapes de la mission" });
-    const items = within(strip).getAllByRole("listitem");
-    expect(items).toHaveLength(5);
-    expect(items.map((i) => within(i).getByRole("button").textContent)).toEqual([
-      expect.stringContaining("1. Mission & Cadrage"), expect.stringContaining("2. Planification & Risques"),
-      expect.stringContaining("3. Contrôle des Cycles"), expect.stringContaining("4. Synthèse & Supervision"), expect.stringContaining("5. Rapports & Clôture"),
+    const table = await screen.findByTestId("stage-table");
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(7);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[1].textContent)).toEqual([
+      expect.stringContaining("Planification"), expect.stringContaining("Prise de connaissance"), expect.stringContaining("Évaluation du contrôle interne"),
+      expect.stringContaining("Tests d'audit"), expect.stringContaining("Analyse des constats"), expect.stringContaining("Rapport d'audit"), expect.stringContaining("Suivi des recommandations"),
     ]);
-    expect(items[0]).toHaveTextContent("Faite"); // le cadrage : mission créée
-    expect(items[1]).toHaveTextContent("0/3 volets faits"); // planification + connaissance + contrôle interne
-    expect(screen.getByText(/Par où commencer/)).toHaveTextContent("2. Planification & Risques");
-    expect(await screen.findByTestId("mission-tiles")).toHaveTextContent("Procédures");
-    await userEvent.click(within(strip).getByRole("button", { name: /Contrôle des Cycles/ }));
-    expect(push).toHaveBeenCalledWith("/audit/cycles");
+    expect(rows[3]).toHaveTextContent("étape IV non développée");
+    const todo = await screen.findByTestId("todo-list");
+    expect(within(todo).getByText(/Reprendre : 1\. Planification/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Documents de la mission" })).toHaveAttribute("href", "/documents");
+    expect(screen.getByText(/ne mesurent ni l'efficacité/)).toBeInTheDocument();
+    expect(within(rows[3]).getByRole("link", { name: "Ouvrir" })).toHaveAttribute("href", "/audit/cycles");
   });
 
   it("prise de connaissance : sections rédigées affichées avec leur auteur", async () => {

@@ -57,6 +57,12 @@ function renderView(author = "A. Auditeur", open = true) {
   return render(<QueryClientProvider client={qc}><ControlView base={B} open={open} author={author} /></QueryClientProvider>);
 }
 
+/** Ouvre un outil : d'abord l'étape qui le contient, puis l'outil (parcours en 4 étapes). */
+async function open(step: string, tool: string) {
+  await userEvent.click(await screen.findByRole("tab", { name: new RegExp(step) }));
+  await userEvent.click(await screen.findByRole("button", { name: tool }));
+}
+
 beforeEach(() => {
   api.mockReset();
   api.mockImplementation((path: string) => Promise.resolve(route(path)));
@@ -75,6 +81,16 @@ describe("Évaluation du contrôle interne (étape III, lot A)", () => {
     expect(screen.queryByText(/efficace/i)).not.toBeInTheDocument();
   });
 
+  it("parcours guidé : 4 étapes nommées, fil d'ariane, prochaine action suggérée cliquable", async () => {
+    renderView();
+    const nav = await screen.findByRole("navigation", { name: /Parcours de l'évaluation/ });
+    for (const t of ["Préparer", "Évaluer", "Conclure", "Valider"]) expect(within(nav).getByText(t)).toBeInTheDocument();
+    expect(within(nav).queryByText(/LOT [A-G]/i)).not.toBeInTheDocument();
+    const next = await screen.findByTestId("next-action");
+    await userEvent.click(within(next).getByRole("button"));
+    expect(await screen.findByTestId("control-breadcrumb")).toHaveTextContent(/Étape 1 · Préparer/);
+  });
+
   it("synchronisation : envoie l'auteur et affiche le résultat", async () => {
     api.mockImplementation((path: string, _s: unknown, init?: { method?: string; json?: unknown }) =>
       Promise.resolve(init?.method === "POST" && path.endsWith("/control/sync") ? { created: 5, modified: 0, deleted: 0, replaced: 0, inaccessible: 0 } : route(path)));
@@ -87,7 +103,7 @@ describe("Évaluation du contrôle interne (étape III, lot A)", () => {
 
   it("candidats : formulation d'origine, proposition de rapprochement non automatique, confirmation par l'auditeur", async () => {
     renderView();
-    await userEvent.click(await screen.findByRole("button", { name: "Contrôles candidats" }));
+    await open("Préparer", "Contrôles candidats");
     const card = await screen.findByTestId("candidate-card");
     expect(within(card).getByText("Triple rapprochement avant paiement", { selector: "p" })).toBeInTheDocument();
     expect(within(card).getByTestId("similar-proposals")).toHaveTextContent(/non une identité/);
@@ -99,8 +115,9 @@ describe("Évaluation du contrôle interne (étape III, lot A)", () => {
 
   it("écarter un candidat exige un motif", async () => {
     renderView();
-    await userEvent.click(await screen.findByRole("button", { name: "Contrôles candidats" }));
+    await open("Préparer", "Contrôles candidats");
     const card = await screen.findByTestId("candidate-card");
+    await userEvent.click(within(card).getByRole("button", { name: /Autres actions/ }));
     const reject = within(card).getByRole("button", { name: /Écarter/ });
     expect(reject).toBeDisabled();
     await userEvent.type(within(card).getByLabelText("Motif ou note"), "Doublon avec une autre formulation");
@@ -109,7 +126,7 @@ describe("Évaluation du contrôle interne (étape III, lot A)", () => {
 
   it("registre : statuts indépendants, provenance avec versions et alerte à prendre en compte", async () => {
     renderView();
-    await userEvent.click(await screen.findByRole("button", { name: "Registre des contrôles" }));
+    await open("Préparer", "Registre des contrôles");
     await userEvent.click(await screen.findByRole("button", { name: "Ouvrir" }));
     const detail = await screen.findByTestId("control-detail");
     expect(within(detail).getByTestId("independent-statuses")).toHaveTextContent("Conception : non évaluée · Mise en œuvre : non vérifiée · Fonctionnement : non testé");
@@ -124,7 +141,7 @@ describe("Évaluation du contrôle interne (étape III, lot A)", () => {
 
   it("matrice : projection documentaire, lacunes non assimilées à des faiblesses", async () => {
     renderView();
-    await userEvent.click(await screen.findByRole("button", { name: "Matrice risques / contrôles" }));
+    await open("Conclure", "Matrice risques / contrôles");
     const m = await screen.findByTestId("matrix-tab");
     expect(within(m).getByText(/ce n'est pas une source de données/)).toBeInTheDocument();
     const row = within(m).getByTestId("matrix-risk-row");
@@ -135,7 +152,7 @@ describe("Évaluation du contrôle interne (étape III, lot A)", () => {
 
   it("reprise de l'historique : appréciation positive à reconfirmer, jamais validée", async () => {
     renderView();
-    await userEvent.click(await screen.findByRole("button", { name: "Reprise de l'historique" }));
+    await open("Préparer", "Reprise de l'historique");
     const item = await screen.findByTestId("legacy-item");
     expect(item).toHaveTextContent(/à refaire sur les preuves actuelles/);
     expect(item).toHaveTextContent(/conception effective/);
@@ -144,7 +161,7 @@ describe("Évaluation du contrôle interne (étape III, lot A)", () => {
 
   it("lecture seule : sans intervenant ou mission clôturée, aucune action d'écriture", async () => {
     renderView("", true);
-    await userEvent.click(await screen.findByRole("button", { name: "Contrôles candidats" }));
+    await open("Préparer", "Contrôles candidats");
     await screen.findByTestId("candidate-card");
     expect(screen.queryByRole("button", { name: "Confirmer comme contrôle" })).not.toBeInTheDocument();
     expect(screen.getByText(/Renseignez le champ Intervenant/)).toBeInTheDocument();

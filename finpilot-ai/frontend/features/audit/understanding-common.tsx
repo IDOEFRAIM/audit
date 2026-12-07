@@ -40,7 +40,7 @@ export type P = { base: string; canWrite: boolean; who: string };
 export const NavContext = createContext<(tab: string) => void>(() => {});
 export const useGo = () => useContext(NavContext);
 
-const CYCLE_FILTER: Record<string, string> = { purchases: "Achats", sales: "Ventes", treasury: "Trésorerie", payroll: "Paie", taxes: "Fiscalité", accounting: "Comptabilité", inventory: "Stocks", fixed_assets: "Immobilisations" };
+export const CYCLE_FILTER: Record<string, string> = { purchases: "Achats", sales: "Ventes", treasury: "Trésorerie", payroll: "Paie", taxes: "Fiscalité", accounting: "Comptabilité", inventory: "Stocks", fixed_assets: "Immobilisations" };
 
 /** Filtre de liste (texte, cycle, statut) appliqué côté interface : aucun nouveau moteur, mêmes données que les listes. */
 export function useFilter() {
