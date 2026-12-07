@@ -1,0 +1,69 @@
+[
+ {
+  "info": "premier travail affiché",
+  "valeur": "Blocage · Point bloquant avant la clôture · Triple rapprochement avant paiement — exercice 2024 : sans conclusion · Traiter",
+  "ms_jusqu_a_affichage": 268
+ },
+ {
+  "parcours": "1. Ouvrir la mission et identifier un travail prioritaire",
+  "resolution": "1366x768",
+  "interactions": 0,
+  "changements_ecran": 1,
+  "duree_machine_ms": 821,
+  "erreurs": [],
+  "note": "0 interaction pour lire la priorité ; 1 clic pour l'ouvrir"
+ },
+ {
+  "parcours": "5. Répondre à plusieurs questions QCI (3)",
+  "resolution": "1366x768",
+  "interactions": 17,
+  "changements_ecran": 1,
+  "duree_machine_ms": 11447,
+  "erreurs": [],
+  "note": "Écrit 3 réponses dans la démo (données fictives)."
+ },
+ {
+  "info": "opérations visibles/parcourues",
+  "valeur": 12
+ },
+ {
+  "parcours": "6. Examiner dix opérations dans une feuille de test (feuille revue = lecture seule)",
+  "resolution": "1366x768",
+  "interactions": 15,
+  "changements_ecran": 1,
+  "duree_machine_ms": 6442,
+  "erreurs": [],
+  "note": "1 ouverture de feuille + 10 positions au clavier + 1 détail ; aucune saisie possible (feuille figée dans la démo)."
+ },
+ {
+  "info": "bouton Enregistrer actif après modification",
+  "valeur": true
+ },
+ {
+  "parcours": "4. Modifier un processus (renommer une activité et enregistrer)",
+  "resolution": "1366x768",
+  "interactions": 3,
+  "changements_ecran": 1,
+  "duree_machine_ms": 1487,
+  "erreurs": [],
+  "note": "Processus validé : la modification n'est PAS enregistrée par ce script (elle archiverait la version validée)."
+ },
+ {
+  "parcours": "10. Prévisualiser un rapport",
+  "resolution": "1366x768",
+  "interactions": 4,
+  "changements_ecran": 1,
+  "duree_machine_ms": 8122,
+  "erreurs": [],
+  "note": "Prévisualisation = PDF réel du rapport généré."
+ },
+ {
+  "parcours": "2. Créer un entretien et répondre à 3 questions",
+  "resolution": "1366x768",
+  "interactions": 15,
+  "changements_ecran": 1,
+  "duree_machine_ms": 5479,
+  "erreurs": [],
+  "note": "Crée un entretien fictif dans la démo ; la personne répondante n'est saisie qu'une fois."
+ }
+]

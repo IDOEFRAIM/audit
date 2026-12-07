@@ -1,0 +1,38 @@
+[
+ {
+  "info": "premier travail affiché",
+  "valeur": "Blocage · Point bloquant avant la clôture · Triple rapprochement avant paiement — exercice 2024 : sans conclusion · Traiter",
+  "ms_jusqu_a_affichage": 77
+ },
+ {
+  "parcours": "1. Ouvrir la mission et identifier un travail prioritaire",
+  "resolution": "1280x720",
+  "interactions": 0,
+  "changements_ecran": 1,
+  "duree_machine_ms": 514,
+  "erreurs": [],
+  "note": "0 interaction pour lire la priorité ; 1 clic pour l'ouvrir"
+ },
+ {
+  "info": "opérations visibles/parcourues",
+  "valeur": 12
+ },
+ {
+  "parcours": "6. Examiner dix opérations dans une feuille de test (feuille revue = lecture seule)",
+  "resolution": "1280x720",
+  "interactions": 15,
+  "changements_ecran": 1,
+  "duree_machine_ms": 9166,
+  "erreurs": [],
+  "note": "1 ouverture de feuille + 10 positions au clavier + 1 détail ; aucune saisie possible (feuille figée dans la démo)."
+ },
+ {
+  "parcours": "10. Prévisualiser un rapport",
+  "resolution": "1280x720",
+  "interactions": 4,
+  "changements_ecran": 1,
+  "duree_machine_ms": 4170,
+  "erreurs": [],
+  "note": "Prévisualisation = PDF réel du rapport généré."
+ }
+]
