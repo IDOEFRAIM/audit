@@ -13,6 +13,7 @@ from app.api.classification import router as classification_router
 from app.api.control import router as control_router
 from app.api.control_lotc import router as control_lotc_router
 from app.api.control_lotd import router as control_lotd_router
+from app.api.control_lote import router as control_lote_router
 from app.api.control_qci import router as control_qci_router
 from app.api.demo import router as demo_router
 from app.api.diagnostics import router as diagnostics_router
@@ -61,6 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(control_qci_router, prefix="/api")
     app.include_router(control_lotc_router, prefix="/api")
     app.include_router(control_lotd_router, prefix="/api")
+    app.include_router(control_lote_router, prefix="/api")
     return app
 
 

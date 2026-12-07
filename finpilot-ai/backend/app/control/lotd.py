@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import service as svc
-from app.control import authz, ctest, lotc, sod
+from app.control import authz, ctest, evid, lotc, sod
 from app.core.errors import ConflictError, ValidationFailure
 from app.persistence.control_models import IcControl
 from app.persistence.knowledge_models import KnProcess, KnRiskLink, KnSystem
@@ -197,6 +197,7 @@ def stale_reasons(session: Session, e: AuditEngagement, a: IcAssessment) -> dict
             reasons.append("Test supprimé")
         elif t.version != v or ctest.stale(session, e, t)["stale"]:
             reasons.append(f"Test « {t.title} » modifié ou obsolète depuis l'appréciation")
+    reasons += evid.stale_reasons_for(session, e, "assessment", a.id)
     return {"stale": bool(reasons), "reasons": reasons}
 
 

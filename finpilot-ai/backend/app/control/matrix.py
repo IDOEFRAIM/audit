@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.control import lotc, lotd
+from app.control import lotc, lotd, lote
 from app.control import reference as rf
 from app.control import registry as rg
 from app.control import sources as src
@@ -103,6 +103,7 @@ def _ctl_row(
         "design_status": c.design_status, "implementation_status": c.implementation_status, "operating_status": c.operating_status,
         "lotc": lotc.control_summary(session, e, c.id),
         "lotd": lotd.control_summary(session, e, c.id),
+        "lote": lote.control_summary(session, e, c.id),
         "source_alert": bool(alerts), "alerts": alerts, "origins": sorted({x.basis for x in by.get(c.id, [])}), "gaps": gaps,
     }  # fmt: skip
 

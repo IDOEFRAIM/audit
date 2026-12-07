@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.knowledge import reference as ref
 from app.persistence.knowledge_models import KnActor, KnProcess, KnResponsibility
 from app.persistence.lotd_models import IcAuthDelegation
+from app.persistence.lote_models import IcItAccount
 from app.persistence.models import AuditEngagement
 from app.planning import common as cm
 
@@ -28,6 +29,7 @@ ROUTE_LABELS = {
     "delegation": "Par délégation",
     "temporary": "Affectation temporaire",
     "activity": "Participation à une activité cartographiée",
+    "it_access": "Droit informatique (signification métier confirmée)",
 }
 
 
@@ -107,6 +109,19 @@ def _grants(session: Session, e: AuditEngagement) -> tuple[list[dict[str, Any]],
                      "from": d.valid_from, "to": d.valid_to, "route": {"type": "delegation", "source": {"kind": "auth_delegation", "id": d.id}, "delegated_from_id": d.from_actor_id},
                      "sources": [], "evidence_ids": d.evidence_ids or [], "unconfirmed": False}
                 )  # fmt: skip
+    # LOT E : droits informatiques dont la SIGNIFICATION METIER est confirmee par l'auditeur (un droit technique ne prouve pas son usage)
+    for acc in session.scalars(select(IcItAccount).where(IcItAccount.engagement_id == e.id, IcItAccount.removed_at.is_(None))):
+        if acc.person_id not in actors:
+            continue
+        for m in acc.business_meaning or []:
+            if m.get("nature") not in NATURES:
+                continue
+            basis = "observed" if acc.verification in {"observed", "verified"} and acc.rights_observed else "declared"
+            grants.append(
+                {"holder": acc.person_id, "nature": m["nature"], "process_id": m.get("process_id"), "node_id": None, "cycle_key": None, "activity": f"Droit informatique : {acc.profile or acc.account_ref}", "basis": basis,
+                 "from": acc.granted_on, "to": acc.disabled_on, "route": {"type": "it_access", "source": {"kind": "it_account", "id": acc.id}, "delegated_from_id": None},
+                 "sources": [], "evidence_ids": acc.evidence_ids or [], "unconfirmed": False}
+            )  # fmt: skip
     return grants, {"actors": actors, **info}
 
 
