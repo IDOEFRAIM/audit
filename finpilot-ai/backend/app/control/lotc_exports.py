@@ -252,9 +252,11 @@ def render_pdf(
     doc: str,
     test_id: str | None = None,
     ref_id: str | None = None,
+    builder: Any = None,
+    disclaimer: str | None = None,
 ) -> bytes:
     org = get_org(session, org_id)
-    title, secs = build(session, e, doc, test_id, ref_id)
+    title, secs = (builder or build)(session, e, doc, test_id, ref_id)
     sty = _styles()
     buf = io.BytesIO()
     foot = f"{title} · {e.title}"
@@ -277,7 +279,7 @@ def render_pdf(
         author="FinPilot AI",
     )
     el: list[Any] = [Spacer(1, 30), Paragraph(_clean(title), sty["title"]), Paragraph(_clean(e.title), sty["h2"]), Paragraph(_clean(org.company_name or org.name), sty["body"]),
-                     Paragraph(_clean(f"Exercice {e.date_from} → {e.date_to} · devise {e.currency} · généré le {datetime.now(UTC):%d/%m/%Y %H:%M} UTC"), sty["small"]), Spacer(1, 6), Paragraph(_clean(DISCLAIMER), sty["small"])]  # fmt: skip
+                     Paragraph(_clean(f"Exercice {e.date_from} → {e.date_to} · devise {e.currency} · généré le {datetime.now(UTC):%d/%m/%Y %H:%M} UTC"), sty["small"]), Spacer(1, 6), Paragraph(_clean(disclaimer or DISCLAIMER), sty["small"])]  # fmt: skip
     for s in secs:
         el.append(Paragraph(_clean(s["title"]), sty["h2"]))
         if "kv" in s:
@@ -289,9 +291,9 @@ def render_pdf(
 
 
 def build_xlsx(
-    session: Session, e: AuditEngagement, doc: str, test_id: str | None = None, ref_id: str | None = None
+    session: Session, e: AuditEngagement, doc: str, test_id: str | None = None, ref_id: str | None = None, builder: Any = None, disclaimer: str | None = None
 ) -> bytes:
-    title, secs = build(session, e, doc, test_id, ref_id)
+    title, secs = (builder or build)(session, e, doc, test_id, ref_id)
     wb = openpyxl.Workbook()
     first = wb.active
     if first is not None:
@@ -303,7 +305,7 @@ def build_xlsx(
         ("Exercice", f"{e.date_from} → {e.date_to}"),
         ("Devise", e.currency),
         ("Généré le (UTC)", f"{datetime.now(UTC):%Y-%m-%d %H:%M}"),
-        ("Avertissement", DISCLAIMER),
+        ("Avertissement", disclaimer or DISCLAIMER),
     ]:
         s.add([k, v])
     used: set[str] = {"Identification"}

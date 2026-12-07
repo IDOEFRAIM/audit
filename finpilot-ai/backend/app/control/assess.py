@@ -446,7 +446,7 @@ def listing(
 ) -> list[dict[str, Any]]:
     q = (
         select(IcAssessment)
-        .where(IcAssessment.engagement_id == e.id, IcAssessment.removed_at.is_(None))
+        .where(IcAssessment.engagement_id == e.id, IcAssessment.removed_at.is_(None), IcAssessment.kind.in_(list(RESULTS)))
         .order_by(IcAssessment.created_at)
     )
     return [

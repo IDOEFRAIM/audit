@@ -61,6 +61,8 @@ class IcAssessment(_Row, Base):
     review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     version: Mapped[int] = mapped_column(default=1)
     history: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    # LOT D (migration 0023) : appreciations de la separation des taches / des autorisations (kind sod | authorization, control_id vide)
+    ext: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
 class IcWalkthrough(_Row, Base):
@@ -315,5 +317,11 @@ class IcRiskProposal(_Row, Base):
     evidence_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
     limits: Mapped[str | None] = mapped_column(Text, nullable=True)
     planning_impact: Mapped[str | None] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(String(10), default="proposed")  # proposed | withdrawn
+    # proposed | examining | accepted | refused | more_info | withdrawn | applied
+    status: Mapped[str] = mapped_column(String(10), default="proposed")
+    # LOT D (migration 0023) : decision motivee, niveau finalement retenu
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    retained_level: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     history: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)

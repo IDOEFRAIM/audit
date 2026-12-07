@@ -1092,6 +1092,14 @@ def detection_suggestion(ri: str, rc: str, grid: dict[str, str] | None = None) -
     }
 
 
+def _provisional(session: Session, r: PlanRisk, legacy: bool) -> bool:
+    """Caractère provisoire du risque lié au contrôle : calcul HISTORIQUE (`legacy`) tant que la mission n'a pas adopté, pour ce risque,
+    la décision explicite et revue du LOT D (`ic_risk_basis`) ; jamais déduit de l'existence d'un contrôle ou d'un test."""
+    from app.control import lotd
+
+    return bool(lotd.effective_provisional(session, r, legacy)["provisional"])
+
+
 def out(session: Session, r: PlanRisk, cur_ver: str | None) -> dict[str, Any]:
     has_ic = (
         session.scalars(
@@ -1125,7 +1133,7 @@ def out(session: Session, r: PlanRisk, cur_ver: str | None) -> dict[str, Any]:
         "hypothesis": r.hypothesis,
         "inherent_level": r.inherent_level,
         "control_level": r.control_level,
-        "control_provisional": r.control_level == "not_assessed" or not has_ic,
+        "control_provisional": _provisional(session, r, r.control_level == "not_assessed" or not has_ic),
         "detection_level": r.detection_level,
         "detection_suggestion": det,
         "rationale": r.rationale,

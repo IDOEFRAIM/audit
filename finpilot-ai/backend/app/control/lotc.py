@@ -113,7 +113,8 @@ def proposal_out(session: Session, p: IcRiskProposal) -> dict[str, Any]:
     r = session.get(PlanRisk, p.risk_id)
     return {"id": p.id, "risk_id": p.risk_id, "risk_title": r.title if r else None, "prior_level": p.prior_level, "current_level": r.control_level if r else None, "proposed_level": p.proposed_level, "justification": p.justification,
             "control_ids": p.control_ids, "test_ids": p.test_ids, "assessment_ids": p.assessment_ids, "evidence_ids": p.evidence_ids, "limits": p.limits, "planning_impact": p.planning_impact, "status": p.status,
-            "applied_in_planning": bool(r and r.control_level == p.proposed_level), "history": p.history, "created_by": p.created_by,
+            "applied_in_planning": bool(r and r.control_level == (p.retained_level or p.proposed_level)), "retained_level": p.retained_level, "decision_note": p.decision_note, "decided_by": p.decided_by, "decided_at": _iso(p.decided_at),
+            "history": p.history, "created_by": p.created_by,
             "note": "Proposition : aucune modification automatique de plan_risk.control_level, aucun calcul de risque résiduel ni de risque de non-détection. La mise à jour passe par les mécanismes de décision et de révision de la planification."}  # fmt: skip
 
 
@@ -189,8 +190,8 @@ def withdraw_proposal(
 ) -> IcRiskProposal:
     svc.ensure_open(e)
     p: IcRiskProposal = cm.get_row(session, IcRiskProposal, pid, e, "Proposition")
-    if p.status == "withdrawn":
-        raise ConflictError("Proposition déjà retirée.")
+    if p.status in {"withdrawn", "applied"}:
+        raise ConflictError("Proposition déjà retirée ou appliquée à la planification.")
     p.status = "withdrawn"
     p.history = [*p.history, {"at": cm.now().isoformat(), "by": author, "action": "withdraw", "note": note}]
     cm.record(session, e, "ic_risk_proposal", p.id, "withdraw", None, None, author, justification=note)
@@ -225,8 +226,19 @@ def risk_basis(session: Session, e: AuditEngagement, risk_id: str) -> dict[str, 
         "risk_id": risk_id, "control_level": r.control_level, "control_provisional": pr.out(session, r, None)["control_provisional"],
         "legacy": {"has_design_assessment": legacy, "semantics": "control_provisional est vrai si le niveau de contrôle n'est pas apprécié ou si aucune ancienne évaluation de conception n'existe."},
         "new_registry": [{"control_id": c.id, "title": c.title, "summary": control_summary(session, e, c.id)} for c in ctrls], "proposals": [proposal_out(session, p) for p in session.scalars(select(IcRiskProposal).where(IcRiskProposal.risk_id == risk_id, IcRiskProposal.removed_at.is_(None)))],
-        "transition_note": "Le calcul historique de control_provisional est inchangé : l'existence d'un contrôle consolidé ou d'une appréciation de conception ne rend pas le niveau « non provisoire ». La bascule relève d'une décision de planification.",
+        "transition_note": "Le calcul historique de control_provisional est inchangé tant que la mission n'a pas adopté, pour ce risque, une décision explicite et revue (LOT D) : l'existence d'un contrôle consolidé, une réponse au QCI, une appréciation de conception, un test isolé, l'absence de candidat de cumul ou d'exception d'autorisation ne rendent jamais le niveau « non provisoire ».",
+        "effective": effective_basis(session, r, e),
     }  # fmt: skip
+
+
+def effective_basis(session: Session, r: PlanRisk, e: AuditEngagement) -> dict[str, Any]:
+    """Mode courant (historique, transition, nouveau mecanisme) et decisions du LOT D : information, aucun calcul d'efficacite."""
+    from app.control import lotd
+    from app.planning import risks as pr
+
+    legacy = r.control_level == "not_assessed" or not session.scalars(select(AuditControl).where(AuditControl.engagement_id == e.id, AuditControl.design != "not_assessed")).first()
+    eff = lotd.effective_provisional(session, r, bool(legacy))
+    return {**eff, "legacy_provisional": bool(legacy), "displayed_provisional": pr.out(session, r, None)["control_provisional"], "decisions": [lotd.basis_out(b) for b in lotd.basis_of(session, e, r.id)]}
 
 
 # ------------------------------------------------------------------ contrats de preparation des lots D et E
@@ -250,7 +262,7 @@ def lot_d_contract(session: Session, e: AuditEngagement, test_id: str) -> dict[s
     return {
         "test_id": t.id, "tested_items": items, "observed_actors_source": "à renseigner par attribut (acteur constaté)", "currency": e.currency, "attribute_target": "ic_result (même table : aucun second système)",
         "exceptions": [ctest.exception_out(session, x) for x in ctest.exceptions_of(session, e, test_id)], "rules_source": "kn_procedure.rules (étape II)", "delegations_source": "kn_actor.delegations (étape II)",
-        "status": "contrat de données : aucun moteur de détection des incompatibilités, de résolution des autorisations ni de vérification des délégations n'est implémenté (lot D)",
+        "status": "contrat de données (aucun moteur dans ce contrat) ; les moteurs du lot D (séparation des tâches, autorisations) alimentent ce même test par des attributs d'autorisation (`auth_*`) et ses résultats ic_result / ic_exception",
     }  # fmt: skip
 
 

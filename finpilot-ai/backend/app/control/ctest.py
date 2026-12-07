@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import service as svc
 from app.audit import work
+from app.control import authrules  # LOT D : regles d'attributs specialisees (autorisations)
 from app.control import pop as pp
 from app.control import registry as rg
 from app.control import sampling as sm
@@ -81,7 +82,7 @@ RULE_TYPES = {
     "numeric_threshold",
     "const_equals",
     "numeric_compare",
-}
+} | authrules.TYPES
 SIZE_PARAMS = {
     "population",
     "control_frequency",
@@ -373,6 +374,8 @@ def _check_rule(check_type: str, rule: Any) -> dict[str, Any]:
     if not isinstance(rule, dict) or rule.get("type") not in RULE_TYPES:
         raise ValidationFailure("Règle déterministe inconnue (" + ", ".join(sorted(RULE_TYPES)) + ").")
     t = rule["type"]
+    if t in authrules.TYPES:
+        return authrules.check_static(rule)
     need = {
         "presence": ["field"],
         "equals": ["left", "right"],
@@ -789,6 +792,7 @@ def run_auto(
     ]
     existing = {(r.item_ref, r.item_seq, r.attribute_id): r for r in results_of(session, e, tid)}
     counts = {"computed": 0, "conform": 0, "exception": 0, "undetermined": 0, "skipped_manual": 0}
+    directory: authrules.Directory | None = None
     now = cm.now()
     for it in s.items:
         if it["status"] == "replaced":
@@ -803,15 +807,26 @@ def run_auto(
                 and r.value != "not_tested"
                 and (
                     r.auto_state is None
-                    or (r.auto_state in {"confirmed", "contested"} and r.attribute_version == a.version)
+                    or (
+                        r.auto_state in {"confirmed", "contested"}
+                        and r.attribute_version == a.version
+                        and not authrules.basis_changed(session, e, (r.auto or {}).get("auth_basis"))
+                    )
                 )
             ):
                 counts["skipped_manual"] += 1
                 continue
-            res, used, why = evaluate_rule(a.rule, item)
+            auth_basis: dict[str, Any] | None = None
+            if a.rule["type"] in authrules.TYPES:
+                directory = directory or authrules.Directory(session, e)
+                res, used, why, auth_basis = authrules.evaluate(session, e, a.rule, item, directory, pop.currency)
+            else:
+                res, used, why = evaluate_rule(a.rule, item)
             payload = {"rule": a.rule, "inputs": used, "population": {"id": pop.id, "version": pop.version, "fingerprint": pop.fingerprint, "data_version_id": pop.data_version_id}, "result": res, "undetermined_reason": why,
                        "computed_at": now.isoformat(), "engine": ENGINE, "attribute_version": a.version,
                        "limits": "Résultat d'une règle déterministe appliquée aux données de la population : ce n'est pas une conclusion professionnelle ; une donnée absente ne signifie pas l'absence effective d'un document ou d'un contrôle."}  # fmt: skip
+            if auth_basis is not None:
+                payload["auth_basis"] = auth_basis
             if r is None:
                 r = IcResult(
                     engagement_id=e.id,
@@ -1404,6 +1419,11 @@ def stale(session: Session, e: AuditEngagement, t: IcTest) -> dict[str, Any]:
     ]
     if changed:
         reasons.append("Attribut modifié après saisie de résultats : " + ", ".join(changed) + ".")
+    for r in results_of(session, e, t.id):
+        ch = authrules.basis_changed(session, e, (r.auto or {}).get("auth_basis"))
+        if ch:
+            reasons.append("Calcul d'autorisation devenu obsolète (" + "; ".join(ch) + ") : à recalculer pour une nouvelle appréciation (l'ancien calcul est conservé).")
+            break
     fp = results_fingerprint(session, e, t)
     if t.conclusion != "not_concluded" and (t.conclusion_text or {}).get("results_fingerprint") not in (
         None,
