@@ -1737,6 +1737,26 @@ def listing(session: Session, e: AuditEngagement, control_id: str | None = None)
     return [out(session, e, t) for t in session.scalars(q) if not control_id or t.control_id == control_id]
 
 
+def index(session: Session, e: AuditEngagement) -> list[dict[str, Any]]:
+    """Index LEGER des tests (lecture seule, presentation) : identifiants, liens et exceptions, sans echantillon ni statistiques.
+    Sert au panneau de provenance, qui n'a pas besoin des quelque 300 Ko par test de la liste complete. Aucune ecriture, aucune
+    synchronisation : les memes lignes que `listing`, projetees plus simplement."""
+    exc: dict[str, list[IcException]] = {}
+    for x in session.scalars(select(IcException).where(IcException.engagement_id == e.id, IcException.removed_at.is_(None))):
+        exc.setdefault(x.test_id, []).append(x)
+    q = select(IcTest).where(IcTest.engagement_id == e.id, IcTest.removed_at.is_(None)).order_by(IcTest.created_at)
+    return [
+        {
+            "id": t.id, "title": t.title, "control_id": t.control_id, "risk_ids": t.risk_ids, "work_state": t.work_state, "work_state_label": WORK_STATES.get(t.work_state, t.work_state),
+            "conclusion": t.conclusion, "conclusion_label": CONCLUSIONS.get(t.conclusion, t.conclusion), "period_from": _iso(t.period_from), "period_to": _iso(t.period_to),
+            "objective": t.objective, "limits": t.limits,
+            "exceptions": [{"id": x.id, "item_ref": x.item_ref, "decision": x.decision, "decision_label": EXC_DECISIONS.get(x.decision, x.decision), "evidence_ids": x.evidence_ids, "risk_ids": x.risk_ids,
+                            "expected_value": x.expected_value, "observed_value": x.observed_value, "explanation": x.explanation, "decision_note": x.decision_note} for x in exc.get(t.id, [])],
+        }
+        for t in session.scalars(q)
+    ]
+
+
 def add_reuse(
     session: Session, e: AuditEngagement, tid: str, author: str, cycle_key: str, justification: str | None
 ) -> IcTest:

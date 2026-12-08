@@ -1295,6 +1295,21 @@ def test_deterministic_rules_keep_rule_data_provenance_and_use_decimal(w: W) -> 
 
 
 # ---------------------------------------------------------------------------------------------------------------- exceptions et statistiques
+def test_tests_index_is_a_light_read_only_projection(w: W) -> None:
+    """Index leger pour la provenance : memes tests et exceptions que la liste complete, sans echantillon ni statistiques, sans ecriture."""
+    t = w.t
+    w.complete()
+    full = get(t, "tests")
+    light = get(t, "tests-index")
+    assert [x["id"] for x in light] == [x["id"] for x in full]
+    mine = next(x for x in light if x["id"] == w.tid)
+    assert {x["item_ref"] for x in mine["exceptions"]} == {"F-004", "F-006", "F-008"}
+    assert all(set(x) >= {"id", "decision", "decision_label", "evidence_ids"} for x in mine["exceptions"])
+    assert "sample_detail" not in mine and "stats" not in mine and "attributes" not in mine
+    assert len(str(light)) < len(str(full))  # projection plus legere (l écart croît avec la taille de l échantillon : 875 Ko contre quelques Ko sur la démo de 100 opérations)
+    assert get(t, "tests-index") == light  # lecture seule : deux appels identiques
+
+
 def test_exceptions_registry_keeps_raw_results(w: W) -> None:
     t = w.t
     w.complete()

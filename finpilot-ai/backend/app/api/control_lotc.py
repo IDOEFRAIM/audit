@@ -232,6 +232,12 @@ def tests(org_id: str, aid: str, db: Db, control_id: str | None = None) -> list[
     return ctest.listing(db, _mission(db, org_id, aid), control_id)
 
 
+@router.get(f"{Base}/tests-index")
+def tests_index(org_id: str, aid: str, db: Db) -> list[dict[str, Any]]:
+    """Index leger des tests (lecture seule) pour le panneau de provenance : evite de charger la liste complete."""
+    return ctest.index(db, _mission(db, org_id, aid))
+
+
 @router.post(f"{Base}/tests", status_code=201)
 def create_test(org_id: str, aid: str, body: Body, db: Db) -> dict[str, Any]:
     e = _mission(db, org_id, aid, True)
