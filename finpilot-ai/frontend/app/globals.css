@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #f6f7f9;
+  --foreground: #0f1b2d;
   --c-revenue: #2563eb;
   --c-expense: #f59e0b;
   --c-result: #0f766e;
@@ -55,4 +55,47 @@ main table td,
 main table th {
   padding-top: 0.3rem;
   padding-bottom: 0.3rem;
+}
+
+/* Mode concentration : les repères de page (titre, navigation contextuelle) sont masqués ; l'espace de travail reste. */
+[data-workmode="focus"] [data-chrome] {
+  display: none;
+}
+
+/*
+ * Fondations visuelles (voir docs/ux/FINPILOT_DESIGN_SYSTEM.md).
+ * Dans la couche « base » : les classes utilitaires d'un écran peuvent toujours les préciser.
+ * Tailles : contrôle 32 px (petit : 28 px) · rayon 4 px (contrôles) et 6 px (panneaux) · texte 14 px, tableaux 13 px, aide 12 px.
+ */
+@layer base {
+  main table {
+    border-collapse: collapse;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  main thead th {
+    background: #f4f6f9;
+    border-bottom: 1px solid #e2e8f0;
+    color: #45556c;
+    font-size: 12px;
+    padding-inline: 0.5rem;
+    text-align: left;
+  }
+  main tbody td {
+    border-top: 1px solid #eef2f6;
+    padding-inline: 0.5rem;
+    vertical-align: top;
+  }
+  main textarea {
+    border-radius: 4px;
+    font-size: 13px;
+  }
+  main summary:focus-visible,
+  main [tabindex]:focus-visible {
+    outline: 2px solid var(--color-navy-600);
+    outline-offset: 1px;
+  }
+  ::selection {
+    background: var(--color-navy-200);
+  }
 }

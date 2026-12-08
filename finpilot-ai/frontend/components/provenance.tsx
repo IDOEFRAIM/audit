@@ -37,7 +37,7 @@ export const useProvenance = () => useContext(ProvContext);
 const LISTS: Partial<Record<Kind, [string, string, (d: unknown) => Row[]]>> = {
   evidence: ["evidence", "knowledge/evidence", rowsOf], control: ["controls", "control/controls", rowsOf], objective: ["objectives", "control/objectives", rowsOf],
   risk: ["risks", "plan/risks", (d) => rowsOf(objOf(d).risks)], procedure: ["procedures", "knowledge/procedures", (d) => rowsOf(objOf(d).procedures)],
-  observation: ["observations", "knowledge/observations", rowsOf], interview: ["interviews", "knowledge/interviews", rowsOf], finding: ["findings", "control/lotf/findings", rowsOf], test: ["tests", "control/lotc/tests", rowsOf],
+  observation: ["observations", "knowledge/observations", rowsOf], interview: ["interviews", "knowledge/interviews", rowsOf], finding: ["findings", "control/lotf/findings", rowsOf], test: ["tests", "control/lotc/tests-index", rowsOf],
 };
 
 /** Intitulé réel d'un objet lié (jamais « Contrôle 1 ») : lit la même liste que le panneau, partagée par le cache. */
@@ -62,8 +62,16 @@ const MAX = 720;
 export function ProvenanceProvider({ children }: { children: ReactNode }) {
   const [stack, setStack] = useState<Ref[]>([]);
   const [width, setWidth] = useState(420);
-  const open = useCallback((r: Ref) => setStack((s) => (s.length && s[s.length - 1].kind === r.kind && s[s.length - 1].id === r.id ? s : [...s, r])), []);
-  const close = useCallback(() => setStack([]), []);
+  const trigger = useRef<HTMLElement | null>(null);
+  const open = useCallback((r: Ref) => {
+    if (!trigger.current && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) trigger.current = document.activeElement; // pour rendre le focus à la fermeture
+    setStack((s) => (s.length && s[s.length - 1].kind === r.kind && s[s.length - 1].id === r.id ? s : [...s, r]));
+  }, []);
+  const close = useCallback(() => {
+    setStack([]);
+    const el = trigger.current; trigger.current = null;
+    if (el && document.contains(el)) requestAnimationFrame(() => el.focus());
+  }, []);
   const current = stack.length ? stack[stack.length - 1] : null;
   useEffect(() => {
     document.body.style.paddingRight = current ? `${width}px` : "";
@@ -89,7 +97,7 @@ function useIndex(base: string | null, enabled: boolean) {
   const observations = useGet("observations", "knowledge/observations");
   const interviews = useGet("interviews", "knowledge/interviews");
   const findings = useGet("findings", "control/lotf/findings");
-  const tests = useGet("tests", "control/lotc/tests");
+  const tests = useGet("tests", "control/lotc/tests-index");
   const history = useGet("history", "control/lotg/evidence-history");
   const alerts = useGet("alerts", "control/lotg/evidence-alerts");
   const reviews = useGet("reviews", "control/lotg/evidence-reviews");
@@ -178,8 +186,8 @@ function resolve(r: Ref, ix: Index): Node {
     if (t.control_id) { const c = by(ix.controls, String(t.control_id)); if (c) links.push(ref("control", String(c.id), String(c.title))); }
     add("risk", ix.risks, idsOf(t.risk_ids));
     rowsOf(t.exceptions).forEach((x) => links.push(ref("exception", String(x.id), `Exception ${String(x.item_ref)}`)));
-    return { found: true, title: String(t.title), subtitle: "Test de conformité", state: { label: String(t.conclusion_label ?? t.conclusion), tone: "neutral" }, facts: [["Objectif", t.objective], ["Période", `${String(t.period_from ?? "?")} → ${String(t.period_to ?? "?")}`], ["Population", t.population_title], ["Méthode", t.method_label], ["Limites", t.limits]], links,
-      history: rowsOf(t.history).map((h) => ({ label: `v${String(h.version)} — ${String(h.reason ?? "modification")}`, sub: txt(h.at) ?? undefined })) };
+    return { found: true, title: String(t.title), subtitle: "Test de conformité", state: { label: String(t.conclusion_label ?? t.conclusion), tone: "neutral" }, facts: [["Objectif", t.objective], ["Période", `${String(t.period_from ?? "?")} → ${String(t.period_to ?? "?")}`], ["État du travail", t.work_state_label], ["Limites", t.limits]], links,
+      history: [] };
   }
   if (r.kind === "exception") {
     for (const t of ix.tests) {
@@ -223,7 +231,7 @@ function ProvenancePanel({ stack, width, setWidth, back, open, close }: { stack:
   const reviews = node.evidenceId ? ix.reviews.filter((x) => x.evidence_id === node.evidenceId) : [];
   const links = dedupe(node.links);
   return (
-    <aside ref={panelRef} tabIndex={-1} role="complementary" aria-label="Provenance" style={{ width }} className="fixed bottom-0 right-0 top-11 z-30 flex flex-col border-l border-navy-200 bg-white outline-none" data-testid="provenance-panel">
+    <aside ref={panelRef} tabIndex={-1} role="complementary" aria-label="Provenance" style={{ width }} className="fixed bottom-0 right-0 top-11 z-30 flex flex-col border-l border-navy-200 bg-white outline-none" data-testid="prov-sidepanel">
       <div role="separator" aria-orientation="vertical" aria-label="Redimensionner le panneau" tabIndex={0} onPointerDown={() => { drag.current = true; }}
         onKeyDown={(e) => { if (e.key === "ArrowLeft") setWidth(Math.min(MAX, width + 20)); if (e.key === "ArrowRight") setWidth(Math.max(MIN, width - 20)); }}
         className="absolute left-0 top-0 h-full w-1.5 -translate-x-1/2 cursor-col-resize hover:bg-navy-300 focus-visible:bg-navy-300" />
@@ -289,9 +297,10 @@ function ProvenancePanel({ stack, width, setWidth, back, open, close }: { stack:
 function DocPreview({ orgId, id }: { orgId: string; id: string }) {
   const meta = useQuery({ queryKey: ["prov-doc", orgId, id], queryFn: () => api(`/organizations/${orgId}/documents/${id}`, any), retry: false });
   const m = objOf(meta.data);
-  const name = txt(m.filename ?? m.name ?? m.title) ?? "document";
+  const name = txt(m.original_name ?? m.filename ?? m.name ?? m.title) ?? "document";
   const url = `${API_BASE}/organizations/${orgId}/documents/${id}/file`;
-  const kind = /\.(png|jpe?g|gif|webp)$/i.test(name) ? "img" : /\.pdf$/i.test(name) ? "pdf" : "other";
+  const mime = txt(m.mime) ?? "";
+  const kind = /^image\//.test(mime) || /\.(png|jpe?g|gif|webp)$/i.test(name) ? "img" : mime === "application/pdf" || /\.pdf$/i.test(name) ? "pdf" : "other";
   return (
     <section aria-label="Document">
       <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Document</h3>
@@ -300,5 +309,50 @@ function DocPreview({ orgId, id }: { orgId: string; id: string }) {
       {kind === "other" && <p className="text-xs text-slate-600">Aperçu non disponible pour ce format.</p>}
       <a className="text-xs text-navy-700 underline" href={url} target="_blank" rel="noreferrer">Ouvrir {name}</a>
     </section>
+  );
+}
+
+/**
+ * Recherche dans les objets de la mission (référence, intitulé, cycle) : ouvre le résultat dans le panneau de provenance. Les listes ne
+ * sont chargées qu'au premier usage ; la clé de cache contient la mission, donc aucune donnée d'une autre mission n'est jamais proposée.
+ */
+export function MissionSearch() {
+  const { base, open } = useProvenance();
+  const [q, setQ] = useState("");
+  const [armed, setArmed] = useState(false);
+  const ix = useIndex(base, armed);
+  const needle = q.trim().toLowerCase();
+  const hits = useMemo(() => {
+    if (needle.length < 2) return [] as Ref[];
+    const out: Ref[] = [];
+    const scan = (kind: Kind, list: Row[], extra: (x: Row) => string = () => "") => list.forEach((x) => {
+      const title = txt(x.title) ?? "";
+      if (`${txt(x.ref) ?? ""} ${title} ${extra(x)}`.toLowerCase().includes(needle)) out.push({ kind, id: String(x.id), label: `${txt(x.ref) ? `${String(x.ref)} — ` : ""}${title}` });
+    });
+    scan("finding", ix.findings); scan("control", ix.controls, (x) => idsOf(x.cycle_keys).join(" ")); scan("risk", ix.risks, (x) => String(x.cycle_key ?? "")); scan("test", ix.tests);
+    scan("evidence", ix.evidence, (x) => String(x.document_name ?? "")); scan("procedure", ix.procedures); scan("interview", ix.interviews); scan("observation", ix.observations); scan("objective", ix.objectives);
+    return out.slice(0, 14);
+  }, [needle, ix]);
+  return (
+    <div className="relative">
+      <input
+        type="search" aria-label="Rechercher dans la mission" placeholder="Rechercher (réf., intitulé, cycle)…" value={q}
+        onFocus={() => setArmed(true)} onChange={(e) => { setArmed(true); setQ(e.target.value); }} onKeyDown={(e) => { if (e.key === "Escape") setQ(""); }}
+        className="h-8 w-40 rounded-md border border-slate-300 bg-white px-2 text-xs focus-visible:outline-2 focus-visible:outline-navy-600"
+      />
+      {needle.length >= 2 && (
+        <ul role="listbox" aria-label="Résultats" className="absolute right-0 z-40 mt-1 max-h-80 w-96 overflow-y-auto rounded-md border border-slate-200 bg-white p-1 shadow-md">
+          {ix.loading && <li className="px-2 py-1 text-xs text-slate-500">Chargement…</li>}
+          {!ix.loading && hits.length === 0 && <li className="px-2 py-1 text-xs text-slate-500">Aucun résultat.</li>}
+          {hits.map((h) => (
+            <li key={`${h.kind}:${h.id}`} role="option" aria-selected={false}>
+              <button type="button" className="flex w-full items-baseline gap-2 rounded px-2 py-1 text-left text-sm hover:bg-slate-100" onClick={() => { open(h); setQ(""); }}>
+                <span className="w-24 shrink-0 text-[11px] text-slate-500">{KIND_LABEL[h.kind]}</span><span className="truncate">{h.label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

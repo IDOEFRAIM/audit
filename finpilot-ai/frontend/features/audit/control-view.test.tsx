@@ -127,7 +127,7 @@ describe("Évaluation du contrôle interne (étape III, lot A)", () => {
   it("registre : statuts indépendants, provenance avec versions et alerte à prendre en compte", async () => {
     renderView();
     await open("Préparer", "Registre des contrôles");
-    await userEvent.click(await screen.findByRole("button", { name: "Ouvrir" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Triple rapprochement avant paiement" }));
     const detail = await screen.findByTestId("control-detail");
     expect(within(detail).getByTestId("independent-statuses")).toHaveTextContent("Conception : non évaluée · Mise en œuvre : non vérifiée · Fonctionnement : non testé");
     const prov = within(detail).getByTestId("provenance-panel");

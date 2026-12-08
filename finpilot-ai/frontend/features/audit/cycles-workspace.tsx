@@ -81,7 +81,7 @@ export function CycleWorkspace({ base, open, author }: { base: string; open: boo
                     onClick={() => setPicked(c.key)}
                     className={cn(
                       "flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-sm",
-                      on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50",
+                      on ? "border-slate-900 bg-navy-800 text-white" : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50",
                     )}
                   >
                     <span role="img" aria-label={st.label} title={st.label} className={cn("h-2.5 w-2.5 shrink-0 rounded-full", st.dot, on && "ring-2 ring-white/60")} />
@@ -114,7 +114,7 @@ export function CycleWorkspace({ base, open, author }: { base: string; open: boo
             <WorkTab base={base} open={open} author={author} ids={linkedSel} tools={false} />
           </Card>
         )}
-        <details className="rounded-xl border border-slate-200 bg-white p-4">
+        <details className="rounded-md border border-slate-200 bg-white p-4">
           <summary className="cursor-pointer select-none text-sm font-semibold">Tests d&apos;écritures, échantillonnage et autres feuilles</summary>
           <div className="mt-3">
             <WorkTab base={base} open={open} author={author} excludeIds={linkedAll} tools />

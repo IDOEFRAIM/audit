@@ -27,7 +27,7 @@ export function InfoTip({
         aria-label={label}
         aria-describedby={id}
         className={cn(
-          "flex h-5 w-5 items-center justify-center rounded-full border text-[11px] font-semibold leading-none focus-visible:outline-2 focus-visible:outline-blue-600",
+          "flex h-5 w-5 items-center justify-center rounded-full border text-[11px] font-semibold leading-none focus-visible:outline-2 focus-visible:outline-navy-600",
           tone === "warn"
             ? "border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100"
             : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100",

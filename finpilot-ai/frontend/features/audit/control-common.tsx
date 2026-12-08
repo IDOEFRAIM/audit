@@ -55,12 +55,60 @@ export function Statuses({ c }: { c: Row }) {
   );
 }
 
+/** Retire les références internes aux anciens « lots » dans les textes fournis par le serveur (présentation seulement). */
+export const plain = (x: string) => x.replace(/\s(en|au)\s+LOT\s+[A-G]\b/gi, " à ce stade").replace(/\bLOT\s+[A-G]\b/gi, "cette étape");
 export function Caveats({ items }: { items: unknown }) {
-  const l = strs(items);
+  const l = strs(items).map(plain);
   if (!l.length) return null;
   return (
     <ul className="list-disc space-y-0.5 pl-5 text-xs text-slate-600" aria-label="Précautions de lecture">
       {l.map((t) => <li key={t}>{t}</li>)}
     </ul>
+  );
+}
+
+/** Libellés métier des compteurs d'avancement documentaire (jamais les clés techniques ni du JSON brut). */
+const COUNT_LABELS: Record<string, string> = {
+  persons_analysed: "Personnes analysées", functions_analysed: "Fonctions analysées", processes_analysed: "Processus analysés", structured_responsibilities: "Responsabilités structurées",
+  without_actor: "Responsabilités sans acteur", unclassified: "Responsabilités non classées", homonyms: "Homonymes à lever", stale_sources: "Sources modifiées", source_changed: "Sources modifiées",
+  application_controls: "Contrôles applicatifs", accounts: "Comptes", access_candidates: "Candidats de revue des accès", interfaces: "Interfaces", alerts: "Alertes",
+  rules: "Règles", candidates: "Candidats détectés", compensating: "Contrôles compensatoires", systems: "Systèmes", domains: "Domaines", dependencies: "Dépendances", records: "Éléments recueillis",
+  assessments: "Appréciations", delegations: "Délégations", tests: "Tests d'opérations",
+  total: "Au total", count: "Au total", adopted: "Adoptées", active: "Actives", excluded: "Exclus", library: "Dans la bibliothèque", to_examine: "À examiner", observed: "Observés", dismissed: "Écartés",
+  insufficient: "Information insuffisante", obsolete: "Obsolètes", to_reconfirm: "À reconfirmer", flagged_lot_f: "Signalés pour consolidation", identified: "Identifiés", to_verify: "À vérifier",
+  linked_unverified: "Reliés non vérifiés", significant: "Significatifs", not_significant: "Non significatifs", undecided: "Non décidés", retained: "Retenus", not_decided: "À décider", assessed: "Appréciés",
+  confirmed: "Confirmées", rejected: "Rejetées", unassessed: "Non appréciées", parameter: "Paramétrages", backup: "Sauvegardes", restore: "Restaurations", report: "Rapports",
+  structured: "Structurées", to_structure: "À structurer", draft: "Brouillons", ambiguous: "Ambiguës", invalid: "Invalides", retired: "Retirées", source_total: "Règles sources", source_relevant: "Règles sources pertinentes",
+  contradictions: "Contradictions", gaps: "Lacunes", overlaps: "Chevauchements", documented: "Documentées", insufficiently_documented: "Insuffisamment documentées", with_errors: "Avec erreurs", stale: "Sources modifiées",
+  concurrent: "Concurrentes", circular: "Circulaires", to_review: "À revoir", with_exceptions: "Avec exceptions",
+};
+const cl = (k: string) => COUNT_LABELS[k] ?? k.replace(/_/g, " ");
+const entries = (v: Row) => Object.entries(v).filter(([k, x]) => k !== "by_state" && k !== "by_result" && (typeof x !== "object" || x === null));
+export const flatSummary = (v: unknown): string =>
+  v && typeof v === "object" ? entries(v as Row).map(([k, x]) => `${cl(k)} : ${s(x)}`).join(" · ") || "aucun" : s(v);
+
+function CountBlock({ title, items }: { title: string; items: [string, unknown][] }) {
+  return (
+    <section className="rounded-md border border-slate-200 bg-white" aria-label={title}>
+      <h3 className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">{title}</h3>
+      <dl className="px-3 py-1">
+        {items.map(([k, v]) => (
+          <div key={k} className="flex items-baseline justify-between gap-3 border-b border-slate-100 py-1 text-[13px] last:border-0">
+            <dt className="text-slate-600">{cl(k)}</dt>
+            <dd className={`tabular font-semibold ${Number(v) === 0 ? "text-slate-400" : "text-slate-900"}`}>{s(v)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+export function DocCounters({ data }: { data: Row }) {
+  const all = Object.entries(data).filter(([k]) => k !== "reading_note");
+  const simple = all.filter(([, v]) => typeof v !== "object" || v === null);
+  return (
+    <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Avancement documentaire">
+      {simple.length > 0 && <CountBlock title="Vue d'ensemble" items={simple} />}
+      {all.filter(([, v]) => v && typeof v === "object").map(([k, v]) => <CountBlock key={k} title={cl(k)} items={entries(v as Row)} />)}
+    </div>
   );
 }

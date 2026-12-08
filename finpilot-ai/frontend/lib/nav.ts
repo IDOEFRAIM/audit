@@ -13,7 +13,7 @@ export const WORKSPACE: readonly NavItem[] = [
   { label: "Documents", href: "/documents" },
   { label: "Imports et balances", href: "/imports" },
   { label: "Versions de balance", href: "/audit/versions" },
-  { label: "Travaux à revoir", href: "#a-venir-travaux-a-revoir", soon: true, hint: "Écran transversal prévu : pas encore développé." },
+  { label: "Travaux à revoir", href: "/audit/travaux-a-revoir" },
   { label: "Dossiers et paramètres", href: "/dossiers" },
 ];
 

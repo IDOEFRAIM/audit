@@ -1,8 +1,9 @@
 "use client";
 
+import { usePersistentState } from "@/lib/use-persistent";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { FormRow, Pill, Rail, TableShell } from "@/components/ds";
+import { FormRow, Notice, Pill, Rail, TableShell } from "@/components/ds";
 import { Drawer } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -36,7 +37,7 @@ const GROUPS: { title: string; keys: Tab[] }[] = [
 ];
 
 export function UnderstandingView({ base, open, author }: { base: string; open: boolean; author: string }) {
-  const [tab, setTab] = useState<Tab>("dossier");
+  const [tab, setTab] = usePersistentState<Tab>(base, "knowledge-tab", "dossier");
   const who = author.trim();
   const canWrite = open && !!who;
   const rv = obj(useK(base, "review").data);
@@ -364,6 +365,7 @@ function Processes({ base, canWrite, who }: P) {
                   <Button size="sm" variant="outline" disabled={!canWrite || cur.status === "validated" || just.trim().length < 10 || call.isPending} onClick={() => call.mutate({ path: `processes/${s(cur.id)}/validate`, json: { author: who, justification: just.trim() } }, { onSuccess: () => setJust("") })}>Valider (déclaratif)</Button>
                 </div>
               </div>
+              {cur.status === "validated" && <Notice tone="attention" title={`Cartographie validée (version ${s(cur.version)})`}>Toute modification du contenu archive cette version et la repasse en brouillon : elle devra être validée à nouveau. Un simple déplacement d&apos;une activité dans le même couloir ne change rien.</Notice>}
               <ProcessWorkbench key={s(cur.id)} base={base} p={cur} canWrite={canWrite} who={who} studio />
             </>
           ) : <EmptyBox>Aucune cartographie. Créez-en une vierge ou à partir d&apos;un modèle de cycle.</EmptyBox>}

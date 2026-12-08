@@ -5,7 +5,7 @@ export type Status = "todo" | "progress" | "anomaly" | "validated";
 
 const META: Record<Status, { label: string; icon: string; cls: string }> = {
   todo: { label: "À faire", icon: "○", cls: "bg-slate-100 text-slate-700" },
-  progress: { label: "En cours", icon: "◐", cls: "bg-blue-50 text-blue-800" },
+  progress: { label: "En cours", icon: "◐", cls: "bg-navy-50 text-navy-800" },
   anomaly: { label: "Anomalie détectée", icon: "▲", cls: "bg-red-50 text-red-800" },
   validated: { label: "Validé", icon: "✓", cls: "bg-emerald-50 text-emerald-800" },
 };
@@ -13,7 +13,7 @@ const META: Record<Status, { label: string; icon: string; cls: string }> = {
 export function StatusChip({ status, label, className }: { status: Status; label?: string; className?: string }) {
   const m = META[status];
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium", m.cls, className)}>
+    <span className={cn("inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium", m.cls, className)}>
       <span aria-hidden="true">{m.icon}</span>
       {label ?? m.label}
     </span>

@@ -137,6 +137,80 @@ describe("Tests de conformité (étape III, lot C)", () => {
     await waitFor(() => expect(last("/lotc/results/r-auto/confirm")?.[2]).toMatchObject({ method: "POST", json: { author: "A. Auditeur" } }));
   });
 
+  it("robustesse : un échec réseau laisse la cellule marquée et rejouable, rien n'est perdu en silence", async () => {
+    renderTab();
+    await openTest();
+    const grid = await screen.findByTestId("grid-tab");
+    let fail = true;
+    api.mockImplementation((path: string, _s: unknown, opts?: { method?: string }) => {
+      if (opts?.method === "PUT" && path.endsWith("/results")) return fail ? Promise.reject(new Error("Réseau indisponible")) : Promise.resolve({});
+      return Promise.resolve(route(path));
+    });
+    within(grid).getByRole("button", { name: /^F-002, A1/ }).focus();
+    await userEvent.keyboard("c");
+    const alert = await screen.findByTestId("unsaved-count");
+    expect(alert).toHaveTextContent("1 résultat(s) NON enregistré(s)");
+    expect(within(grid).getByRole("button", { name: /^F-002, A1.*ÉCHEC de l'enregistrement/ })).toBeInTheDocument();
+    expect(screen.getByTestId("save-indicator")).toHaveTextContent(/Échec de l'enregistrement/);
+    fail = false;
+    await userEvent.click(within(alert).getByRole("button", { name: "Tout réessayer" }));
+    await waitFor(() => expect(screen.queryByTestId("unsaved-count")).not.toBeInTheDocument());
+  });
+
+  it("robustesse : frappes rapides sur la même cellule = une requête à la fois, la dernière valeur l'emporte ; une touche maintenue n'enregistre qu'une fois", async () => {
+    renderTab();
+    await openTest();
+    const grid = await screen.findByTestId("grid-tab");
+    const puts: { value: string }[] = [];
+    let release: () => void = () => {};
+    api.mockImplementation((path: string, _s: unknown, opts?: { method?: string; json?: { value: string } }) => {
+      if (opts?.method === "PUT" && path.endsWith("/results")) {
+        puts.push({ value: opts.json?.value ?? "" });
+        return puts.length === 1 ? new Promise((r) => { release = () => r({}); }) : Promise.resolve({});
+      }
+      return Promise.resolve(route(path));
+    });
+    const cellBtn = within(grid).getByRole("button", { name: /^F-002, A1/ });
+    cellBtn.focus();
+    await userEvent.keyboard("c");
+    await waitFor(() => expect(puts).toHaveLength(1));
+    cellBtn.focus();
+    await userEvent.keyboard("{Delete}");
+    expect(puts).toHaveLength(1); // la première requête n'est pas terminée : la seconde attend
+    release();
+    await waitFor(() => expect(puts.map((x) => x.value)).toEqual(["conforms", "not_tested"]));
+  });
+
+  it("saisie rapide : le focus passe à l'opération suivante sans attendre le serveur ; un résultat calculé contesté n'est jamais pré-rempli", async () => {
+    renderTab();
+    await openTest();
+    const grid = await screen.findByTestId("grid-tab");
+    api.mockImplementation((path: string, _s: unknown, opts?: { method?: string }) => (opts?.method === "PUT" && path.endsWith("/results") ? new Promise(() => {}) : Promise.resolve(route(path)))); // serveur qui ne répond pas
+    const first = within(grid).getByRole("button", { name: /^F-001, A1/ });
+    first.focus();
+    await userEvent.keyboard("{Delete}");
+    expect(within(grid).getByRole("button", { name: /^F-002, A1/ })).toHaveFocus(); // avance immédiate
+    expect(await screen.findByTestId("unsaved-count")).toHaveTextContent("1 enregistrement(s) en cours");
+    await userEvent.click(within(grid).getByRole("button", { name: /^F-001, A2.*calculé/ }));
+    const ed = await screen.findByTestId("cell-editor");
+    expect(within(ed).getByLabelText("Résultat")).toHaveValue(""); // l'auditeur choisit explicitement
+    expect(within(ed).getByRole("button", { name: "Contester le calcul" })).toBeDisabled();
+  });
+
+  it("raccourcis : jamais sur une cellule calculée ni pendant une saisie de texte ; « exception » exige l'explication", async () => {
+    renderTab();
+    await openTest();
+    const grid = await screen.findByTestId("grid-tab");
+    api.mockClear();
+    const auto = within(grid).getByRole("button", { name: /^F-001, A2.*calculé/ });
+    auto.focus();
+    await userEvent.keyboard("c"); // cellule calculée : ouvre le détail, ne modifie rien
+    expect(api.mock.calls.some((c) => (c[2] as { method?: string } | undefined)?.method === "PUT")).toBe(false);
+    const ed = await screen.findByTestId("cell-editor");
+    await userEvent.type(within(ed).getByLabelText("Explication"), "ctel"); // lettres de raccourci tapées dans un champ : aucun effet sur la grille
+    expect(api.mock.calls.some((c) => (c[2] as { method?: string } | undefined)?.method === "PUT")).toBe(false);
+  });
+
   it("exceptions : décision motivée enregistrée, résultat brut conservé visible", async () => {
     renderTab();
     await openTest();

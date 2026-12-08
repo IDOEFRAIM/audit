@@ -10,7 +10,7 @@ import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states"
 import { api } from "@/lib/api";
 import { loose, s } from "./common";
 import { type CP, cyc, obj, rows, strs } from "./control-common";
-import { FormRow, Know, SubTabs } from "@/components/ds";
+import { FormRow, Know, Panel, Pill, Stat, SubTabs } from "@/components/ds";
 
 /**
  * Étape III, LOT G — validation par cycle, réserves, appréciation globale, clôture technique de l'étape III et historique des preuves.
@@ -39,24 +39,69 @@ function Note({ children }: { children: React.ReactNode }) {
 
 function Dashboard({ base }: { base: string }) {
   const q = useG(base, "dashboard");
-  if (q.isLoading) return <Loading />;
+  const rs = useG(base, "reserves");
+  const dl = useG(base, "deliverables");
+  const al = useG(base, "evidence-alerts");
+  if (q.isLoading || rs.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
   const d = obj(q.data);
   const cy = obj(d.cycles);
   const un = obj(d.unfinished_work);
+  const r = obj(rs.data);
+  const states = Object.entries(obj(cy.states));
+  const n = (st: string) => states.filter(([, v]) => s(v) === st).length;
+  const blockers = rows(r.integrity_blockers);
+  const pending = rows(r.pending_work);
+  const limits = rows(r.legitimate_limitations);
+  const stale = Number(obj(obj(al.data).status).total ?? 0);
+  const del = obj(dl.data);
+  const toReview = strs(cy.to_review_in_plan);
   return (
-    <div className="space-y-2" data-testid="lotg-dashboard">
-      <Note>{s(d.reading_note)}</Note>
-      <Card>
-        <CardTitle>Cycles <Badge>{s(obj(d.step3).state_label)}</Badge></CardTitle>
-        <p className="text-xs">Inclus : {strs(cy.included).map(cyc).join(", ") || "aucun"}</p>
-        <p className="text-xs">Exclus (jamais comptés comme évalués) : {rows(cy.excluded).map((c) => `${cyc(c.cycle_key)} — ${s(c.justification)}`).join(" ; ") || "aucun"}</p>
-        <p className="text-xs">États : {Object.entries(obj(cy.states)).map(([k, v]) => `${cyc(k)} : ${VSTATE[s(v)] ?? s(v)}`).join(" ; ") || "aucun"}</p>
-      </Card>
-      <Card>
-        <CardTitle>Travaux non terminés</CardTitle>
-        <p className="text-xs">En suspens : {s(un.pending)} · Sources modifiées : {s(un.stale_sources)} · Blocages d&apos;intégrité : {s(un.integrity_blockers)} · Limitations : {s(d.limitations)}</p>
-      </Card>
+    <div className="space-y-3" data-testid="lotg-dashboard">
+      <p className="text-xs text-slate-600">{s(d.reading_note)}</p>
+      <div className="flex flex-wrap items-center gap-2" aria-label="Cycles par état">
+        <Pill tone="neutral">{s(obj(d.step3).state_label)}</Pill>
+        <Stat label="en préparation" value={n("draft")} />
+        <Stat label="soumis à revue" value={n("in_review")} tone={n("in_review") ? "info" : "neutral"} />
+        <Stat label="à corriger" value={n("to_fix")} tone={n("to_fix") ? "warn" : "neutral"} />
+        <Stat label="à revoir après modification" value={n("to_review")} tone={n("to_review") ? "warn" : "neutral"} />
+        <Stat label="validés" value={n("validated")} tone="ok" />
+        <Stat label="rouverts" value={n("reopened")} tone={n("reopened") ? "warn" : "neutral"} />
+      </div>
+      <div className="grid gap-3 lg:grid-cols-3">
+        <section aria-label="Blocages d'intégrité" className={`rounded-md border p-3 ${blockers.length ? "border-red-300 bg-red-50" : "border-slate-200 bg-white"}`} data-testid="lotg-blockers">
+          <h3 className={`text-sm font-semibold ${blockers.length ? "text-red-900" : "text-navy-900"}`}>Blocages d&apos;intégrité : {blockers.length}</h3>
+          <p className="text-xs text-slate-600">Références invalides ou incohérentes. À corriger : aucune justification ne les contourne.</p>
+          <ul className="mt-1 space-y-1 text-xs">{blockers.map((x, i) => <li key={i} className="text-red-900">{s(x.message ?? x.label)}</li>)}</ul>
+          {!blockers.length && <p className="mt-1 text-xs text-emerald-800">Aucun blocage.</p>}
+        </section>
+        <section aria-label="Travaux en suspens" className="rounded-md border border-amber-300 bg-amber-50 p-3" data-testid="lotg-pending">
+          <h3 className="text-sm font-semibold text-amber-950">Travaux en suspens : {s(un.pending, String(pending.length))} · preuves modifiées : {stale}</h3>
+          <p className="text-xs text-slate-700">À traiter ou à conserver explicitement comme travaux ouverts (réserve motivée).</p>
+          <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto text-xs">{pending.slice(0, 8).map((x, i) => <li key={i}>{s(x.label)}</li>)}{pending.length > 8 && <li className="text-slate-500">… et {pending.length - 8} autre(s)</li>}</ul>
+        </section>
+        <section aria-label="Limitations légitimes" className="rounded-md border border-slate-200 bg-white p-3" data-testid="lotg-limits">
+          <h3 className="text-sm font-semibold text-navy-900">Limitations légitimes : {limits.length}</h3>
+          <p className="text-xs text-slate-600">Décidées par l&apos;auditeur : elles se documentent dans une appréciation limitée ; ce ne sont pas des erreurs.</p>
+          <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto text-xs">{limits.slice(0, 8).map((x, i) => <li key={i}>{s(x.label)}</li>)}</ul>
+        </section>
+      </div>
+      <Panel title="Périmètre des cycles" flush>
+        <table className="w-full text-sm" aria-label="Cycles">
+          <thead><tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600"><th className="px-3 py-1.5 text-left">Cycle</th><th className="px-2 text-left">État de validation</th></tr></thead>
+          <tbody>
+            {states.map(([k, v]) => <tr key={k} className="border-t border-slate-100"><td className="px-3 py-1.5">{cyc(k)}</td><td className="px-2"><Pill tone={s(v) === "validated" ? "ok" : s(v) === "to_fix" || s(v) === "reopened" || s(v) === "to_review" ? "attention" : s(v) === "in_review" ? "info" : "neutral"}>{VSTATE[s(v)] ?? s(v)}</Pill></td></tr>)}
+            {rows(cy.excluded).map((c) => <tr key={s(c.cycle_key)} className="border-t border-slate-100"><td className="px-3 py-1.5">{cyc(c.cycle_key)}</td><td className="px-2 text-xs text-slate-600">Exclu : {s(c.justification)} (jamais compté comme évalué)</td></tr>)}
+            {toReview.map((k) => <tr key={k} className="border-t border-slate-100"><td className="px-3 py-1.5">{cyc(k)}</td><td className="px-2 text-xs text-amber-900">Ni inclus ni exclu : à décider en planification (jamais compté comme évalué)</td></tr>)}
+          </tbody>
+        </table>
+      </Panel>
+      <Panel title="Livrables à revoir">
+        <ul className="space-y-1 text-sm">
+          <li>Matrice : <Pill tone={obj(del.matrix).state === "reviewed" ? "ok" : "attention"}>{s(obj(del.matrix).label)}</Pill></li>
+          <li>Rapport : <Pill tone={obj(del.report).ok === true ? "ok" : "attention"}>{s(obj(del.report).label)}</Pill> <span className="text-xs text-slate-500">version {s(obj(del.report).version, "—")}</span></li>
+        </ul>
+      </Panel>
     </div>
   );
 }
@@ -94,7 +139,7 @@ function Cycles({ base, canWrite, who }: CP) {
             const cs = s(states[s(c.cycle_key)], "");
             return (
               <li key={s(c.cycle_key)}>
-                <button type="button" disabled={!c.included} onClick={() => setKey(s(c.cycle_key))} aria-pressed={on} className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm ${on ? "border-slate-900 bg-white font-semibold" : "border-slate-200 bg-slate-50 hover:bg-white"} disabled:opacity-50`}>
+                <button type="button" disabled={!c.included} onClick={() => setKey(s(c.cycle_key))} aria-pressed={on} className={`flex w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm ${on ? "border-slate-900 bg-white font-semibold" : "border-slate-200 bg-slate-50 hover:bg-white"} disabled:opacity-50`}>
                   <span>{cyc(c.cycle_key)}</span>
                   {!c.included ? <span className="text-xs text-slate-500">hors périmètre</span> : cs ? <Badge tone={STATE_TONE[cs] ?? "neutral"}>{VSTATE[cs] ?? cs}</Badge> : null}
                 </button>
@@ -110,9 +155,9 @@ function Cycles({ base, canWrite, who }: CP) {
               {v.excluded ? <p className="text-xs">Cycle exclu : {s(v.exclusion_justification)}</p> : null}
               <p className="text-xs text-slate-600">Préparé par : {s(v.prepared_by, "—")} · Validé par : {s(v.reviewer, "—")}</p>
               <div className="grid gap-2 sm:grid-cols-3">
-                <div className={`rounded-lg border p-2 ${blockers.length ? "border-red-300 bg-red-50" : "border-slate-200"}`}><p className="text-xs font-semibold">À corriger obligatoirement</p><p className="text-sm">{blockers.length ? blockers.map((b) => s(b.label)).join(" ; ") : "Rien"}</p></div>
-                <div className={`rounded-lg border p-2 ${keep.length ? "border-amber-300 bg-amber-50" : "border-slate-200"}`}><p className="text-xs font-semibold">Travaux en suspens</p><p className="text-sm">{keep.length ? `${keep.length} à traiter ou à conserver comme réserve : ${keep.slice(0, 3).join(" ; ")}${keep.length > 3 ? " …" : ""}` : "Aucun"}</p></div>
-                <div className="rounded-lg border border-slate-200 p-2"><p className="text-xs font-semibold">Limitations connues</p><p className="text-sm">{rows(res.legitimate_limitations).length || "Aucune"}</p></div>
+                <div className={`rounded-md border p-2 ${blockers.length ? "border-red-300 bg-red-50" : "border-slate-200"}`}><p className="text-xs font-semibold">À corriger obligatoirement</p><p className="text-sm">{blockers.length ? blockers.map((b) => s(b.label)).join(" ; ") : "Rien"}</p></div>
+                <div className={`rounded-md border p-2 ${keep.length ? "border-amber-300 bg-amber-50" : "border-slate-200"}`}><p className="text-xs font-semibold">Travaux en suspens</p><p className="text-sm">{keep.length ? `${keep.length} à traiter ou à conserver comme réserve : ${keep.slice(0, 3).join(" ; ")}${keep.length > 3 ? " …" : ""}` : "Aucun"}</p></div>
+                <div className="rounded-md border border-slate-200 p-2"><p className="text-xs font-semibold">Limitations connues</p><p className="text-sm">{rows(res.legitimate_limitations).length || "Aucune"}</p></div>
               </div>
               {canWrite && !v.excluded && (
                 <div className="space-y-2 border-t border-slate-100 pt-2">

@@ -110,14 +110,14 @@ function Chat({ orgId }: { orgId: string }) {
 
       <div className="space-y-4" aria-live="polite">
         {turns.length === 0 && (
-          <p className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-600">
+          <p className="rounded-md border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-600">
             Posez une question sur vos données importées. Les chiffres viennent toujours des calculs du serveur ; l&apos;IA ne
             fait qu&apos;expliquer, et sa réponse est rejetée si elle contient un chiffre non justifié.
           </p>
         )}
         {turns.map((t) => (
           <div key={t.id} className="space-y-2">
-            <p className="ml-auto w-fit max-w-[90%] rounded-2xl bg-slate-900 px-4 py-2 text-sm text-white">{t.question}</p>
+            <p className="ml-auto w-fit max-w-[90%] rounded-md bg-navy-800 px-4 py-2 text-sm text-white">{t.question}</p>
             {t.response && <AnswerView r={t.response} />}
             {t.response && t.response.mode === "deterministic" && ["llm_disabled", "llm_busy"].includes(t.response.fallback_reason ?? "") && (
               <Button variant="outline" size="sm" disabled={ask.isPending} onClick={() => submit(t.question, true)}>
@@ -126,7 +126,7 @@ function Chat({ orgId }: { orgId: string }) {
             )}
             {t.error != null && <ErrorBox error={t.error} />}
             {!t.response && t.error == null && (
-              <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500">
+              <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-white p-4 text-sm text-slate-500">
                 <span className="animate-pulse">
                   {t.useLlm
                     ? "Calcul des faits puis rédaction par l'IA locale… cela peut prendre plusieurs minutes sur processeur seul. En cas d'échec, une synthèse déterministe sera affichée."

@@ -14,7 +14,7 @@ const DATA: Record<string, unknown> = {
   "knowledge/evidence": [EV],
   "control/controls": [{ id: "c1", title: "Triple rapprochement", version: 2, review_state: "draft", review_state_label: "Brouillon", risk_ids: ["r1"], objective_ids: [], evidence_ids: ["e1"], history: [] }],
   "control/objectives": [], "plan/risks": { risks: [{ id: "r1", title: "Paiement non réceptionné", inherent_level: "high", objective_ids: [] }] },
-  "knowledge/procedures": { procedures: [] }, "knowledge/observations": [{ id: "ob1", title: "Facture sans bon", comparison: "divergence", evidence_ids: ["e1"] }], "knowledge/interviews": [], "control/lotf/findings": [], "control/lotc/tests": [],
+  "knowledge/procedures": { procedures: [] }, "knowledge/observations": [{ id: "ob1", title: "Facture sans bon", comparison: "divergence", evidence_ids: ["e1"] }], "knowledge/interviews": [], "control/lotf/findings": [], "control/lotc/tests-index": [],
   "control/lotg/evidence-history": [{ evidence_id: "e1", title: "Rapprochement bancaire", versions: [{ seq: 1, label: "Version initiale", detected_at: "2026-12-01T10:00:00" }, { seq: 2, label: "Contenu modifié", detected_at: "2026-12-05T09:00:00" }] }],
   "control/lotg/evidence-alerts": { problems: [{ holder_kind: "assessment", holder_id: "as1", holder_label: "Appréciation de conception", evidence_id: "e1", evidence: "Rapprochement bancaire", state: "modified", state_label: "Preuve modifiée", pinned_seq: 1, pin_basis: "cited" }] },
   "control/lotg/evidence-reviews": [],
@@ -38,7 +38,7 @@ describe("panneau de provenance", () => {
     show();
     await userEvent.type(screen.getByLabelText("Saisie en cours"), "brouillon");
     await userEvent.click(await screen.findByRole("button", { name: "Rapprochement bancaire" }));
-    const panel = await screen.findByTestId("provenance-panel");
+    const panel = await screen.findByTestId("prov-sidepanel");
     expect(await within(panel).findByRole("heading", { name: "Rapprochement bancaire" })).toBeInTheDocument();
     expect(screen.getByLabelText("Saisie en cours")).toHaveValue("brouillon");
     expect(within(panel).getByText("Alerte : preuve modifiée ou indisponible")).toBeInTheDocument();
@@ -54,7 +54,7 @@ describe("panneau de provenance", () => {
   it("navigation entre objets liés, retour au contexte précédent, Échap ferme", async () => {
     show();
     await userEvent.click(await screen.findByRole("button", { name: "Rapprochement bancaire" }));
-    const panel = await screen.findByTestId("provenance-panel");
+    const panel = await screen.findByTestId("prov-sidepanel");
     await userEvent.click(await within(panel).findByRole("button", { name: "Triple rapprochement" }));
     expect(await within(panel).findByRole("heading", { name: "Triple rapprochement" })).toBeInTheDocument();
     await userEvent.click(within(panel).getByRole("button", { name: "Paiement non réceptionné" }));
@@ -62,13 +62,13 @@ describe("panneau de provenance", () => {
     await userEvent.click(within(panel).getByRole("button", { name: "← Retour" }));
     expect(await within(panel).findByRole("heading", { name: "Triple rapprochement" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByTestId("provenance-panel")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("prov-sidepanel")).not.toBeInTheDocument();
   });
 
   it("une preuve disparue est dite introuvable, sans rien inventer", async () => {
     show();
     await userEvent.click(screen.getByRole("button", { name: "Preuve disparue" }));
-    const panel = await screen.findByTestId("provenance-panel");
+    const panel = await screen.findByTestId("prov-sidepanel");
     expect(await within(panel).findByText(/n'est plus dans le dossier/)).toBeInTheDocument();
   });
 });

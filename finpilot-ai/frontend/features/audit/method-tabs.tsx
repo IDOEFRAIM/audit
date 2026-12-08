@@ -12,20 +12,21 @@ import { missionSteps, withRealWork } from "./steps";
 import { Limit, RISK, RISK_TONE, type Row, areaCls, asRows, loose, looseList, s } from "./common";
 
 /** Données réelles des étapes II et III (contrats existants, lecture seule), partagées par la barre du haut et la vue d'ensemble. */
-export function useRealWorkData(base: string | null) {
-  const useGet = (key: string, path: string) => useQuery({ queryKey: ["cockpit", base, key], queryFn: () => api(`${base}/${path}`, z.unknown()), enabled: base != null, retry: false });
-  return { kn: useGet("kn", "knowledge/dossier"), review: useGet("review", "knowledge/review"), qci: useGet("qci", "control/qci/dashboard"), ic: useGet("ic", "control/dashboard"), g3: useGet("lotg", "control/lotg/dashboard"), scope: useGet("scope", "control/lotg/scope") };
+export function useRealWorkData(base: string | null, heavy = true) {
+  // Les tableaux de bord « ic » et « lotg » sont coûteux côté serveur (≈ 2 s chacun sur la démo) : la barre du haut, présente sur tous les écrans, ne les charge pas.
+  const useGet = (key: string, path: string, on = true) => useQuery({ queryKey: ["cockpit", base, key], queryFn: () => api(`${base}/${path}`, z.unknown()), enabled: base != null && on, retry: false, staleTime: 30_000 });
+  return { kn: useGet("kn", "knowledge/dossier"), review: useGet("review", "knowledge/review"), qci: useGet("qci", "control/qci/dashboard"), ic: useGet("ic", "control/dashboard", heavy), g3: useGet("lotg", "control/lotg/dashboard", heavy), scope: useGet("scope", "control/lotg/scope", heavy) };
 }
 const o = (v: unknown): Row => (v && typeof v === "object" && !Array.isArray(v) ? (v as Row) : {});
 
 /** Données des 7 étapes de la démarche (partagées avec la barre supérieure par la même clé de requête). */
-export function useMissionSteps(base: string | null) {
+export function useMissionSteps(base: string | null, heavy = false) {
   const q = useQuery({
     queryKey: ["audit-phases", base],
     queryFn: () => api(`${base}/phases`, looseList),
     enabled: base != null,
   });
-  const w = useRealWorkData(base);
+  const w = useRealWorkData(base, heavy);
   const qcs = o(o(w.qci.data).counts);
   const steps = q.data
     ? withRealWork(missionSteps(q.data), {

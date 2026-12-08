@@ -46,7 +46,7 @@ export function Assessments({ base, canWrite, who }: CP) {
               <Card key={k} data-testid={`dimension-${k}`}>
                 <CardTitle>{KIND_LABEL[k]}</CardTitle>
                 {items.filter((a) => a.kind === k).map((a) => (
-                  <button key={s(a.id)} type="button" className={`mb-1 block w-full rounded border p-1.5 text-left text-xs ${sel === a.id ? "border-blue-500 bg-blue-50" : "border-slate-200"}`} onClick={() => { setSel(s(a.id)); setKind(k); }}>
+                  <button key={s(a.id)} type="button" className={`mb-1 block w-full rounded border p-1.5 text-left text-xs ${sel === a.id ? "border-blue-500 bg-navy-50" : "border-slate-200"}`} onClick={() => { setSel(s(a.id)); setKind(k); }}>
                     <Badge tone={a.result === "adequate" || a.result === "established" || a.result === "effective_on_scope" ? "ok" : String(a.result).startsWith("not_") ? "neutral" : "warn"}>{s(a.result_label)}</Badge> {s(a.period_from)} → {s(a.period_to)} · v{s(a.version)} · {s(a.effective_review_label)}
                     {obj(a.stale).stale === true && <Badge tone="warn">Obsolète</Badge>}
                   </button>

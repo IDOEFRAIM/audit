@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Pill, TableShell } from "@/components/ds";
+import { Pill, TableShell, segClass } from "@/components/ds";
 import { Badge } from "@/components/ui/badge";
 import { ProgressBar } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
@@ -135,8 +135,8 @@ export function QciTab({ base, canWrite, who }: CP) {
       <p role="note" className="text-xs text-amber-900"><strong>Une réponse « Oui » ne démontre ni la conception, ni la mise en œuvre, ni l&apos;efficacité d&apos;un contrôle.</strong> <details className="inline"><summary className="inline cursor-pointer underline">Provenance des questions</summary><span className="mt-1 block text-slate-700">{s(d.library_status)}</span></details></p>
       <Dashboard base={base} canWrite={canWrite} who={who} cycle={cycle} domain={domain} />
       <div className="flex flex-wrap items-center gap-1">
-        <Button size="sm" variant={view === "table" ? "primary" : "outline"} onClick={() => setView("table")}>Questionnaire</Button>
-        <Button size="sm" variant={view === "readiness" ? "primary" : "outline"} onClick={() => setView("readiness")}>Préparation des tests</Button>
+        <button type="button" className={segClass(view === "table")} onClick={() => setView("table")}>Questionnaire</button>
+        <button type="button" className={segClass(view === "readiness")} onClick={() => setView("readiness")}>Préparation des tests</button>
         <a className="ml-2 text-xs underline" href={exp("pdf")} target="_blank" rel="noreferrer">Exporter en PDF{cycle || domain ? " (filtre actif)" : ""}</a>
         <a className="text-xs underline" href={exp("xlsx")}>Exporter en Excel{cycle || domain ? " (filtre actif)" : ""}</a>
       </div>

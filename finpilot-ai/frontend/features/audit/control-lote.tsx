@@ -10,7 +10,7 @@ import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states"
 import { API_BASE, api } from "@/lib/api";
 import { loose, s } from "./common";
 import { SubTabs } from "@/components/ds";
-import { type CP, obj, rows, strs } from "./control-common";
+import { type CP, DocCounters, obj, rows, strs } from "./control-common";
 import { useActors } from "./control-lotd-forms";
 
 /**
@@ -47,9 +47,7 @@ function Dashboard({ base }: { base: string }) {
   return (
     <Card data-testid="lote-dashboard">
       <CardTitle>Avancement documentaire</CardTitle>
-      <div className="grid gap-1 text-xs sm:grid-cols-2">
-        {Object.entries(d).filter(([k]) => k !== "reading_note").map(([k, v]) => <p key={k}><b>{k}</b> : {typeof v === "object" ? JSON.stringify(v) : s(v)}</p>)}
-      </div>
+      <DocCounters data={d} />
       <Note>{s(d.reading_note)}</Note>
     </Card>
   );

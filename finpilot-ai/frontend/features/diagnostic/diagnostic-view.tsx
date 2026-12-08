@@ -37,7 +37,7 @@ const pct = (v: string | null) => (v === null ? "n/d" : `${formatNumber(v)} %`);
 export function DiagnosticResult({ d, orgId }: { d: Diagnostic; orgId: string }) {
   if (d.status === "impossible") {
     return (
-      <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+      <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
         <strong>Diagnostic impossible.</strong> {d.impossible_reason}
         <p className="mt-1 text-xs">Aucune valeur n&apos;est inventée : ajoutez ou corrigez les données, puis relancez.</p>
       </div>
@@ -386,7 +386,7 @@ function Workspace({ orgId }: { orgId: string }) {
       </Card>
       {run.error != null && <ErrorBox error={run.error} />}
       {run.data && <DiagnosticResult d={run.data} orgId={orgId} />}
-      <details className="rounded-lg border border-slate-200 bg-white p-0">
+      <details className="rounded-md border border-slate-200 bg-white p-0">
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Classification du bilan (liquidité, structure, BFR, trésorerie)</summary>
         <div className="px-1 pb-1"><ClassificationCard orgId={orgId} /></div>
       </details>

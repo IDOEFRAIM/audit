@@ -29,7 +29,7 @@ export function SummaryTab({ base, e, onChanged }: { base: string; e: AuditEngag
   const th = (d.thresholds ?? {}) as Row;
   const blockers = asRows(d.blockers).map(String);
   const tile = (label: string, value: string, sub?: string) => (
-    <div className="rounded-lg border border-slate-200 p-3">
+    <div className="rounded-md border border-slate-200 p-3">
       <div className="text-xs text-slate-500">{label}</div>
       <div className="text-lg font-semibold tabular">{value}</div>
       {sub && <div className="text-xs text-slate-500">{sub}</div>}

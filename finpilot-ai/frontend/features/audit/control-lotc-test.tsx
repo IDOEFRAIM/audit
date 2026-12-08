@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { tabClass } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ErrorBox, Loading, fieldClass } from "@/components/ui/states";
@@ -14,6 +15,19 @@ import { CHECK_TYPES, CONCLUSIONS, EXC_DECISIONS, METHOD_SEL, useL, useLCall } f
 const area = "min-h-12 w-full rounded-md border border-slate-300 p-2 text-sm";
 const TABS = [["plan", "Plan"], ["attributes", "Attributs"], ["sample", "Échantillon"], ["grid", "Feuille de test"], ["exceptions", "Exceptions"], ["summary", "Statistiques et couverture"], ["conclusion", "Conclusion et revue"]] as const;
 type Tab = (typeof TABS)[number][0];
+/** Règle déterministe en langage métier (jamais du JSON). */
+function ruleText(r: Record<string, unknown>): string {
+  const g = (k: string) => String(r[k] ?? "?");
+  switch (r.type) {
+    case "presence": return `Le champ « ${g("field")} » est renseigné`;
+    case "equals": return `« ${g("left")} » = « ${g("right")} »`;
+    case "amount_match": return `Montant « ${g("left")} » = montant « ${g("right")} » (tolérance ${g("tolerance")})`;
+    case "date_order": return `Date « ${g("earlier")} » ≤ date « ${g("later")} »`;
+    case "numeric_compare": return `« ${g("left")} » ${({ lte: "≤", gte: "≥", lt: "<", gt: ">" } as Record<string, string>)[g("op")] ?? g("op")} « ${g("right")} »`;
+    case "const_equals": return `« ${g("field")} » vaut « ${g("value")} »`;
+    default: return Object.keys(r).length ? "Règle déterministe" : "Vérification manuelle";
+  }
+}
 const RULES: Record<string, string> = { "": "Aucune (vérification manuelle)", presence: "Présence d'un champ", equals: "Égalité de deux champs", amount_match: "Concordance de montants (Decimal)", date_order: "Ordre chronologique de deux dates" };
 
 export function TestWorkspace({ id, base, canWrite, who, onClose }: CP & { id: string; onClose: () => void }) {
@@ -37,7 +51,7 @@ export function TestWorkspace({ id, base, canWrite, who, onClose }: CP & { id: s
       </div>
       {st.stale === true && <div role="alert" className="rounded border border-amber-400 bg-amber-50 p-1.5 text-xs text-amber-900" data-testid="test-stale">{strs(st.reasons).join(" ")}</div>}
       {frozen && <p className="text-xs text-slate-600">Feuille figée (soumise à revue, revue ou conclue) : demandez une correction pour la modifier.</p>}
-      <nav className="flex flex-wrap gap-1" aria-label="Sections du test">{TABS.map(([k, l]) => <Button key={k} size="sm" variant={tab === k ? "primary" : "outline"} onClick={() => setTab(k)}>{l}</Button>)}</nav>
+      <nav className="flex flex-wrap gap-x-4 border-b border-slate-200" aria-label="Sections du test">{TABS.map(([k, l]) => <button key={k} type="button" aria-current={tab === k ? "page" : undefined} className={tabClass(tab === k)} onClick={() => setTab(k)}>{l}</button>)}</nav>
       <div>
         {tab === "plan" && <Plan t={t} base={base} canWrite={w} who={who} />}
         {tab === "attributes" && <Attributes t={t} base={base} canWrite={w} who={who} />}
@@ -85,7 +99,7 @@ function Attributes({ t, base, canWrite, who }: { t: Record<string, unknown>; ba
   return (
     <div className="space-y-2" data-testid="attributes-tab">
       <table className="w-full text-xs" aria-label="Attributs du test"><thead className="text-left text-slate-600"><tr><th>Clé</th><th>Intitulé</th><th>Critère attendu</th><th>Type</th><th>Règle déterministe</th><th>v</th></tr></thead>
-        <tbody>{attrs.map((a) => <tr key={s(a.id)} className="border-t"><td>{s(a.key)}</td><td>{s(a.label)}</td><td>{s(a.criterion)}</td><td>{s(a.check_type_label)}</td><td>{Object.keys(obj(a.rule)).length ? JSON.stringify(a.rule) : "manuelle"}</td><td>{s(a.version)}</td></tr>)}</tbody></table>
+        <tbody>{attrs.map((a) => <tr key={s(a.id)} className="border-t"><td>{s(a.key)}</td><td>{s(a.label)}</td><td>{s(a.criterion)}</td><td>{s(a.check_type_label)}</td><td>{ruleText(obj(a.rule))}</td><td>{s(a.version)}</td></tr>)}</tbody></table>
       {canWrite && (
         <div className="grid gap-2 md:grid-cols-4">
           <input className={fieldClass} placeholder="Clé (A1)" value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })} aria-label="Clé de l'attribut" />

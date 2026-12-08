@@ -41,7 +41,7 @@ describe("navigation : espace mission et 7 étapes", () => {
       expect(hrefs).toContain(h);
     }
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(WORKSPACE.filter((i) => i.soon).map((i) => i.label)).toEqual(["Travaux à revoir"]); // fonctionnalité non développée : signalée
+    expect(WORKSPACE.map((i) => i.href)).toContain("/audit/travaux-a-revoir"); // écran transversal de lecture
     expect(STAGES.find((p) => p.partial)?.label).toBe("Tests d'audit");
   });
 
@@ -57,7 +57,6 @@ describe("navigation : espace mission et 7 étapes", () => {
     show();
     const space = screen.getByRole("navigation", { name: "Espace de la mission" });
     expect(within(space).getAllByRole("link")).toHaveLength(WORKSPACE.filter((i) => !i.soon).length);
-    expect(within(space).getByText("À venir")).toBeInTheDocument();
     const side = screen.getByRole("navigation", { name: "Étapes de la démarche d'audit" });
     expect(within(side).getByRole("link", { name: /Tests d'audit/ })).toHaveAttribute("aria-current", "true");
     expect(within(side).getByRole("link", { name: "Contrôle des cycles" })).toHaveAttribute("aria-current", "page");

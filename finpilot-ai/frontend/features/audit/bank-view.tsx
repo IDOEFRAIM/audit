@@ -284,7 +284,7 @@ function Reconciliation({ root, id, open, author }: { root: string; id: string; 
 function GroupDecisions({ rows, open, onRevoke }: { rows: Row[]; open: boolean; onRevoke: (id: string) => void }) {
   if (rows.length === 0) return null;
   return (
-    <details className="rounded-xl border border-slate-200 bg-white shadow-sm" open>
+    <details className="rounded-md border border-slate-200 bg-white " open>
       <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold">Lots pointés ({rows.length})</summary>
       <ul className="space-y-2 px-4 pb-3 text-xs">
         {rows.map((r) => (
@@ -341,7 +341,7 @@ function Decisions({ title, rows, cats, open, onRevoke }: { title: string; rows:
   if (rows.length === 0) return null;
   const label = (k: unknown) => s(cats.find((c) => c.key === k)?.label, "");
   return (
-    <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+    <details className="rounded-md border border-slate-200 bg-white ">
       <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold">{title} ({rows.length})</summary>
       <ul className="space-y-1 px-4 pb-3 text-xs">
         {rows.map((r) => {

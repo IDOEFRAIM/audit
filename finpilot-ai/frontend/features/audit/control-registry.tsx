@@ -9,7 +9,9 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states";
 import { api } from "@/lib/api";
 import { type Row, s } from "./common";
-import { Stat } from "@/components/ds";
+import { DockedPanel, Pill, Stat, TableShell } from "@/components/ds";
+import { useProvenance } from "@/components/provenance";
+import { usePersistentState } from "@/lib/use-persistent";
 import { BASIS, CTYPE, type CP, MODE, REVIEW, SourceBadge, Statuses, cyc, obj, rows, strs, useC, useCCall } from "./control-common";
 
 const looseAny = z.unknown();
@@ -49,7 +51,7 @@ export function CandidateCard({ c, controls, call, canWrite, who }: { c: Row; co
       {srcState !== "up_to_date" && <div className="mt-1"><SourceBadge state={srcState} label={c.source_state_label} /></div>}
       {c.state === "rejected" && <p className="mt-1 text-xs text-slate-600">Écarté : {s(c.reject_reason)}</p>}
       {similar.length > 0 && (
-        <div className="mt-2 rounded-lg border border-sky-200 bg-sky-50 p-2 text-xs" data-testid="similar-proposals">
+        <div className="mt-2 rounded-md border border-sky-200 bg-sky-50 p-2 text-xs" data-testid="similar-proposals">
           Ce contrôle ressemble à un contrôle déjà enregistré (similitude de texte, non une identité) :{" "}
           {similar.map((m) => (
             <span key={s(m.id)} className="mr-2">
@@ -79,7 +81,7 @@ export function CandidateCard({ c, controls, call, canWrite, who }: { c: Row; co
             {srcState !== "up_to_date" && <Button size="sm" variant="outline" onClick={() => act("acknowledge", { note: note || undefined })}>Prendre en compte le changement</Button>}
           </div>
           {more && !done && (
-            <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+            <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-2">
               <div className="flex flex-wrap items-center gap-2">
                 <select className={`${fieldClass} !w-64`} value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Associer à un contrôle existant">
                   <option value="">Associer à un contrôle existant…</option>
@@ -231,35 +233,54 @@ function ControlDetail({ c, base, canWrite, who, others }: { c: Row; base: strin
 export function Registry({ base, canWrite, who }: CP) {
   const q = useC(base, "controls");
   const [sel, setSel] = useState("");
+  const [f, setF] = usePersistentState(base, "registry-filters", { text: "", cycle: "", review: "", alert: "" });
+  const { open } = useProvenance();
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
   const list = rows(q.data);
+  const shown = list.filter((c) => (!f.text || `${s(c.title)} ${s(c.description, "")}`.toLowerCase().includes(f.text.toLowerCase())) && (!f.cycle || strs(c.affected_cycles).includes(f.cycle))
+    && (!f.review || s(c.review_state) === f.review) && (!f.alert || rows(c.source_alerts).length > 0));
   const cur = list.find((c) => c.id === sel);
+  const cycles = Array.from(new Set(list.flatMap((c) => strs(c.affected_cycles))));
+  const filtered = !!(f.text || f.cycle || f.review || f.alert);
   return (
-    <div className="space-y-3" data-testid="registry-tab">
-      <p className="text-sm text-slate-600">
-        Registre consolidé : un contrôle a une identité stable, peut couvrir plusieurs risques, objectifs, cycles et processus, et conserve toutes ses
-        origines. Aucune efficacité n&apos;est évaluée à ce stade.
-      </p>
+    <div className="space-y-2" data-testid="registry-tab">
+      <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Filtres du registre">
+        <input className={`${fieldClass} !h-8 !w-56 !text-xs`} placeholder="Rechercher un contrôle…" aria-label="Recherche" value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} />
+        <select className={`${fieldClass} !h-8 !w-40 !text-xs`} aria-label="Filtre par cycle" value={f.cycle} onChange={(e) => setF({ ...f, cycle: e.target.value })}><option value="">Tous les cycles</option>{cycles.map((k) => <option key={k} value={k}>{cyc(k)}</option>)}</select>
+        <select className={`${fieldClass} !h-8 !w-40 !text-xs`} aria-label="Filtre par état de revue" value={f.review} onChange={(e) => setF({ ...f, review: e.target.value })}><option value="">Toute revue</option>{Object.entries(REVIEW).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!f.alert} onChange={(e) => setF({ ...f, alert: e.target.checked ? "1" : "" })} />Source modifiée seulement</label>
+        {filtered && <button type="button" className="text-xs text-navy-700 underline" onClick={() => setF({ text: "", cycle: "", review: "", alert: "" })}>Effacer les filtres ({shown.length} / {list.length})</button>}
+        <span className="ml-auto text-xs text-slate-500">{list.length} contrôle(s) · aucune efficacité évaluée à ce stade</span>
+      </div>
       {!list.length ? <EmptyBox>Aucun contrôle identifié. Confirmez des candidats ou saisissez un contrôle.</EmptyBox> : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-sm" aria-label="Registre des contrôles">
-            <thead className="bg-slate-50 text-left text-xs text-slate-600"><tr><th className="p-2">Contrôle</th><th className="p-2">Type</th><th className="p-2">Mode</th><th className="p-2">Cycles</th><th className="p-2">Origines</th><th className="p-2">Revue</th><th className="p-2" /></tr></thead>
-            <tbody>
-              {list.map((c) => (
-                <tr key={s(c.id)} className="border-t">
-                  <td className="p-2 font-medium">{s(c.title)} {rows(c.source_alerts).length > 0 && <Badge tone="warn">Source modifiée</Badge>}</td>
-                  <td className="p-2">{s(c.control_type_label)}</td><td className="p-2">{s(c.execution_mode_label)}</td>
-                  <td className="p-2">{strs(c.affected_cycles).map(cyc).join(", ") || "—"}</td><td className="p-2">{rows(c.origins).length}</td>
-                  <td className="p-2">{REVIEW[s(c.review_state, "")] ?? s(c.review_state)}</td>
-                  <td className="p-2"><Button size="sm" variant="outline" onClick={() => setSel(s(c.id))}>Ouvrir</Button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className={cur ? "grid gap-3 xl:grid-cols-[minmax(0,1fr)_32rem]" : ""}>
+          <div className="min-w-0">
+            <TableShell label="Contrôles" maxHeight="calc(100vh - 15rem)">
+              <table className="w-full text-sm" aria-label="Registre des contrôles">
+                <thead><tr><th className="p-2">Contrôle</th><th className="p-2">Type</th>{!cur && <th className="p-2">Mode</th>}<th className="p-2">Cycles</th><th className="p-2">Origines</th><th className="p-2">Revue</th></tr></thead>
+                <tbody>
+                  {shown.map((c) => (
+                    <tr key={s(c.id)} aria-selected={sel === c.id} className={`cursor-pointer ${sel === c.id ? "bg-navy-50" : "hover:bg-slate-50"}`} onClick={() => setSel(s(c.id))}>
+                      <td className="p-2 font-medium"><button type="button" className="text-left underline decoration-dotted" onClick={() => setSel(s(c.id))}>{s(c.title)}</button> {rows(c.source_alerts).length > 0 && <Pill tone="attention">Source modifiée</Pill>}</td>
+                      <td className="p-2 text-xs">{s(c.control_type_label)}</td>{!cur && <td className="p-2 text-xs">{s(c.execution_mode_label)}</td>}
+                      <td className="p-2 text-xs">{strs(c.affected_cycles).map(cyc).join(", ") || "—"}</td><td className="p-2 text-xs tabular">{rows(c.origins).length}</td>
+                      <td className="p-2 text-xs">{REVIEW[s(c.review_state, "")] ?? s(c.review_state)}</td>
+                    </tr>
+                  ))}
+                  {shown.length === 0 && <tr><td colSpan={6} className="p-3 text-xs text-slate-500">Aucun contrôle ne correspond aux filtres.</td></tr>}
+                </tbody>
+              </table>
+            </TableShell>
+          </div>
+          {cur && (
+            <DockedPanel title={s(cur.title)} subtitle={`Version ${s(cur.version)} · ${REVIEW[s(cur.review_state, "")] ?? s(cur.review_state)}`} onClose={() => setSel("")}>
+              <div className="mb-2"><Button size="sm" variant="outline" onClick={() => open({ kind: "control", id: s(cur.id), label: s(cur.title) })}>Voir la provenance : risques, tests, preuves, constats, historique</Button></div>
+              <ControlDetail key={`${s(cur.id)}-${s(cur.version)}-${s(cur.review_state)}`} c={cur} base={base} canWrite={canWrite} who={who} others={list} />
+            </DockedPanel>
+          )}
         </div>
       )}
-      {cur && <ControlDetail key={`${s(cur.id)}-${s(cur.version)}-${s(cur.review_state)}`} c={cur} base={base} canWrite={canWrite} who={who} others={list} />}
       {canWrite && <NewControl base={base} who={who} />}
     </div>
   );

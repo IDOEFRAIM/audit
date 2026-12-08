@@ -66,7 +66,7 @@ function Selection({ base, canWrite, who, open }: CP & { open: (id: string) => v
           <p className="text-xs text-slate-700">QCI : {rows(c.qci).map((x) => `${s(x.code)} (${s(x.value_label)}, ${s(x.basis_label, "—")})`).join(" ; ") || "—"} · Conception : {s(obj(c.design).label)} · Mise en œuvre : {s(obj(c.implementation).label)}</p>
           {strs(c.contradictions).length > 0 && <p className="text-xs text-red-800">Contradictions : {strs(c.contradictions).join(" ; ")}</p>}
           {strs(c.missing).length > 0 && <p className="text-xs text-amber-800">Informations manquantes : {strs(c.missing).join(" ; ")}</p>}
-          {obj(c.it_dependency).present === true && <p className="text-xs text-blue-800" data-testid="it-dependency">Dépendance informatique non évaluée ({strs(obj(c.it_dependency).systems).join(", ") || s(obj(c.it_dependency).mode)}) : {s(obj(c.it_dependency).note)}</p>}
+          {obj(c.it_dependency).present === true && <p className="text-xs text-navy-800" data-testid="it-dependency">Dépendance informatique non évaluée ({strs(obj(c.it_dependency).systems).join(", ") || s(obj(c.it_dependency).mode)}) : {s(obj(c.it_dependency).note)}</p>}
           <p className="text-xs">Tests existants : {rows(c.tests).map((t) => `${s(t.title)} (${s(t.state)}, ${s(t.conclusion)})`).join(" ; ") || "aucun"}</p>
           {canWrite && <div className="mt-1 flex gap-2">
             <Button size="sm" onClick={() => call.mutate({ path: "tests", json: { author: who, control_id: c.control_id } }, { onSuccess: (r) => open(s(obj(r).id)) })}>Retenir : créer un test</Button>
@@ -91,7 +91,7 @@ function Program({ base, open }: { base: string; open: (id: string) => void }) {
         <a className="text-xs underline" href={`${API_BASE}${base}/control/lotc/export.pdf?doc=program`} target="_blank" rel="noreferrer">Programme (PDF)</a><a className="text-xs underline" href={`${API_BASE}${base}/control/lotc/export.xlsx?doc=program`}>Programme (Excel)</a>
       </div>
       {!list.length ? <EmptyBox>Aucun test dans le programme de travail.</EmptyBox> : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
           <table className="w-full text-sm" aria-label="Programme de tests de conformité">
             <thead className="bg-slate-50 text-left text-xs text-slate-600"><tr><th className="p-2">Test</th><th className="p-2">Contrôle (v testée)</th><th className="p-2">Période</th><th className="p-2">Échantillon</th><th className="p-2">Exceptions</th><th className="p-2">État</th><th className="p-2">Conclusion</th><th className="p-2" /></tr></thead>
             <tbody>

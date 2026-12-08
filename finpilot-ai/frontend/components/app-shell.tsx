@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Topbar } from "@/components/topbar";
 import { STAGES, WORKSPACE, findCurrent, isCurrent, type NavItem } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import { useWorkMode } from "@/lib/work-mode";
 
 function SideLink({ item, pathname }: { item: NavItem; pathname: string }) {
   const current = !item.soon && isCurrent(pathname, item.href) && findCurrent(pathname)?.item.href === item.href;
@@ -29,12 +30,13 @@ function SideLink({ item, pathname }: { item: NavItem; pathname: string }) {
 }
 
 /** Menu principal unique : l'espace de la mission, puis les 7 étapes de la démarche (seule l'étape courante est dépliée). */
-function Sidebar({ pathname, menuOpen }: { pathname: string; menuOpen: boolean }) {
+function Sidebar({ pathname, menuOpen, collapsed }: { pathname: string; menuOpen: boolean; collapsed: boolean }) {
   const cur = findCurrent(pathname);
   return (
     <aside
       className={cn(
-        "bg-navy-950 p-3 text-navy-100 md:sticky md:top-11 md:block md:h-[calc(100vh-2.75rem)] md:w-64 md:shrink-0 md:overflow-y-auto",
+        "bg-navy-950 p-3 text-navy-100 md:sticky md:top-11 md:h-[calc(100vh-2.75rem)] md:w-64 md:shrink-0 md:overflow-y-auto",
+        collapsed ? "md:hidden" : "md:block",
         menuOpen ? "block" : "hidden",
       )}
     >
@@ -131,14 +133,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const mainRef = useRef<HTMLElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const { mode, setMode } = useWorkMode();
   useShortcuts();
   useNumericHeaders(mainRef);
   return (
     <div className="flex min-h-screen flex-col">
-      <Topbar onMenu={() => setMenuOpen((v) => !v)} />
+      <Topbar onMenu={() => (typeof window !== "undefined" && window.innerWidth >= 768 ? setMode(mode === "standard" ? "wide" : "standard") : setMenuOpen((v) => !v))} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <Sidebar pathname={pathname} menuOpen={menuOpen} />
-        <main ref={mainRef} className="min-w-0 flex-1 p-4 md:p-6">
+        <Sidebar pathname={pathname} menuOpen={menuOpen} collapsed={mode !== "standard"} />
+        <main ref={mainRef} data-workmode={mode} className="min-w-0 flex-1 p-3 md:px-5 md:py-3">
           {children}
         </main>
       </div>

@@ -49,8 +49,8 @@ const STATE: Record<Step["state"], { label: string; tone: Tone }> = {
 
 export function MissionCockpit({ base, title, period, currency }: { base: string; title: string; period: string; currency: string }) {
   const dash = useQuery({ queryKey: ["audit-dashboard", base], queryFn: () => api(`${base}/dashboard`, loose) });
-  const { kn, review, qci, ic, g3, scope } = useRealWorkData(base);
-  const { steps } = useMissionSteps(base);
+  const { kn, review, qci, ic, g3, scope } = useRealWorkData(base, true);
+  const { steps } = useMissionSteps(base, true);
   const d = dash.data;
   if (dash.isLoading || !steps) return <Loading />;
   const th = obj(d?.thresholds);
@@ -108,7 +108,7 @@ export function MissionCockpit({ base, title, period, currency }: { base: string
                       <td className="px-3 py-2 text-slate-500 tabular">{st.n}</td>
                       <td className="px-2 py-2 font-medium text-navy-900">{st.label}{st.partial && <span className="ml-2 text-xs font-normal text-slate-500">(partiel : étape IV non développée)</span>}</td>
                       <td className="px-2 py-2"><Pill tone={STATE[st.state].tone}>{STATE[st.state].label}</Pill></td>
-                      <td className="px-2 py-2 text-xs text-slate-600" title={st.basis}>{st.detail}{st.basis && <span className="ml-1 text-slate-400" aria-label={st.basis}>ⓘ</span>}</td>
+                      <td className="px-2 py-2 text-xs text-slate-600" title={st.basis}>{st.detail}{st.basis && <span role="img" className="ml-1 text-slate-500" aria-label={st.basis}>ⓘ</span>}</td>
                       <td className="px-3 py-2 text-right"><Link href={st.href} className="text-xs font-medium text-navy-700 underline">{st.state === "not_started" ? "Commencer" : "Ouvrir"}</Link></td>
                     </tr>
                   );

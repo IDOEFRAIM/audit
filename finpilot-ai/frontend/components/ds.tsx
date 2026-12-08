@@ -186,7 +186,7 @@ const STAT_TONES: Record<string, string> = {
 /** Pastille chiffrée : une valeur lisible d'un coup d'œil, avec son libellé. */
 export function Stat({ label, value, tone = "neutral", title }: { label: string; value: string | number; tone?: keyof typeof STAT_TONES; title?: string }) {
   return (
-    <span title={title} className={`inline-flex items-baseline gap-1.5 rounded-full border px-2.5 py-1 text-xs ${STAT_TONES[tone]}`}>
+    <span title={title} className={`inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1 text-xs ${STAT_TONES[tone]}`}>
       <strong className="text-sm font-semibold">{value}</strong>
       {label}
     </span>
@@ -196,7 +196,7 @@ export function Stat({ label, value, tone = "neutral", title }: { label: string;
 /** « À savoir » : les rappels de méthode restent accessibles sans encombrer l'écran. */
 export function Know({ title = "À savoir", children }: { title?: string; children: React.ReactNode }) {
   return (
-    <details className="group rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+    <details className="group rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
       <summary className="cursor-pointer select-none font-medium text-slate-700">{title}</summary>
       <div className="mt-1 space-y-1 leading-relaxed">{children}</div>
     </details>
@@ -220,7 +220,7 @@ export function DecisionBox({ primary, others, minReason = 15, disabled, onDecid
   const pick = (c: Choice) => { setChosen(c); setMenu(false); setReason(""); };
   if (chosen) {
     return (
-      <div className="mt-2 space-y-1 rounded-lg border border-slate-300 bg-slate-50 p-2" data-testid="decision-form">
+      <div className="mt-2 space-y-1 rounded-md border border-slate-300 bg-slate-50 p-2" data-testid="decision-form">
         <p className="text-sm font-medium">{chosen.label}</p>
         {chosen.hint && <p className="text-xs text-slate-600">{chosen.hint}</p>}
         <input className={fieldClass} autoFocus aria-label={reasonLabel} placeholder={`${reasonLabel} (${min} caractères au moins)`} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -239,7 +239,7 @@ export function DecisionBox({ primary, others, minReason = 15, disabled, onDecid
         <>
           <Button size="sm" variant="outline" aria-expanded={menu} onClick={() => setMenu(!menu)}>Autres décisions ▾</Button>
           {menu && (
-            <ul className="absolute left-0 top-full z-10 mt-1 w-72 rounded-lg border border-slate-200 bg-white p-1 shadow-lg" role="menu">
+            <ul className="absolute left-0 top-full z-10 mt-1 w-72 rounded-md border border-slate-200 bg-white p-1 shadow-lg" role="menu">
               {others.map((c) => (
                 <li key={c.key} role="none">
                   <button type="button" role="menuitem" className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-slate-100" onClick={() => pick(c)}>
@@ -256,25 +256,48 @@ export function DecisionBox({ primary, others, minReason = 15, disabled, onDecid
   );
 }
 
-/** Onglets de second niveau : sobres (soulignés), pour ne pas concurrencer le parcours en étapes. */
+/**
+ * Navigation : trois niveaux visuellement distincts, jamais deux rangées du même style.
+ *  - niveau 2 (moments d'une étape) : contrôle segmenté plein (`segClass`) ;
+ *  - niveau 3 (outils / sections) : onglets soulignés (`tabClass`) ;
+ *  - niveau 4 (vues à l'intérieur d'un outil) : contrôle segmenté léger (`SubTabs`).
+ */
+export const tabClass = (on: boolean) => cn("-mb-px border-b-2 px-0.5 pb-1.5 pt-1 text-[13px]", on ? "border-navy-800 font-semibold text-navy-900" : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900");
+export const segClass = (on: boolean) => cn("inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-xs font-medium", on ? "bg-navy-800 text-white" : "text-slate-700 hover:bg-slate-100");
+
 export function SubTabs<K extends string>({ label, tabs, value, onChange }: { label: string; tabs: ReadonlyArray<readonly [K, string, ...unknown[]]>; value: K; onChange: (k: K) => void }) {
   return (
-    <div className="flex flex-wrap gap-x-5 gap-y-1 border-b border-slate-200" role="tablist" aria-label={label}>
+    <div className="inline-flex max-w-full flex-wrap gap-0.5 rounded-md border border-slate-200 bg-white p-0.5" role="tablist" aria-label={label}>
       {tabs.map(([k, l]) => (
         <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}
-          className={`-mb-px border-b-2 px-0.5 pb-2 pt-1 text-sm ${value === k ? "border-slate-900 font-semibold text-slate-900" : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900"}`}>{l}</button>
+          className={cn("h-6 rounded px-2.5 text-xs", value === k ? "bg-navy-100 font-semibold text-navy-900" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>{l}</button>
       ))}
     </div>
   );
 }
 
+/** Chiffres clés : une seule bande à cellules séparées (jamais une mosaïque de cartes). Descriptifs, jamais un score. */
+export function KeyFigures({ items, testId }: { items: { label: string; value: ReactNode }[]; testId?: string }) {
+  return (
+    <dl data-testid={testId} className="grid grid-cols-2 overflow-hidden rounded-md border border-slate-200 bg-slate-200 gap-px sm:grid-cols-3 lg:grid-cols-5">
+      {items.map((i) => (
+        <div key={i.label} className="bg-white px-3 py-2">
+          <dt className="text-xs text-slate-500">{i.label}</dt>
+          <dd className="tabular text-base font-semibold text-navy-900">{i.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+
 /** Section repliable d'une fiche : numéro, titre, résumé d'état ; une seule chose à faire à la fois. */
 export function Section({ n, title, summary, defaultOpen = false, children }: { n: number; title: string; summary?: string; defaultOpen?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <section className="rounded-lg border border-slate-200 bg-white">
+    <section className="rounded-md border border-slate-200 bg-white">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-3 py-2 text-left">
-        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs text-white">{n}</span>
+        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-navy-800 text-xs text-white">{n}</span>
         <span className="text-sm font-semibold">{title}</span>
         {summary && <span className="ml-1 truncate text-xs text-slate-500">{summary}</span>}
         <span className="ml-auto text-xs text-slate-400" aria-hidden>{open ? "▲" : "▼"}</span>

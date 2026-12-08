@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { KeyFigures, tabClass } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states";
@@ -44,9 +45,9 @@ export function PlanView({ base, open, author }: { base: string; open: boolean; 
       <Header base={base} m={m} open={open} who={who} blocking={Number(((d.validation as Row).counts as Row)?.error ?? 0)} prelim={(d.validation as Row).preliminary_possible === true} />
       {!who && <p className="text-xs text-amber-700">Renseignez le champ Intervenant (barre du haut) pour modifier la planification.</p>}
       {m.status === "validated" && <p className="text-xs text-slate-600">Planification validée : ouvrez une révision (avec justification) pour la modifier.</p>}
-      <nav className="flex flex-wrap gap-1" aria-label="Modules de la planification">
+      <nav className="flex flex-wrap gap-x-5 border-b border-slate-200" aria-label="Modules de la planification">
         {TABS.map(([k, label]) => (
-          <Button key={k} size="sm" variant={tab === k ? "primary" : "outline"} onClick={() => setTab(k)}>{label}</Button>
+          <button key={k} type="button" aria-current={tab === k ? "page" : undefined} className={tabClass(tab === k)} onClick={() => setTab(k)}>{label}</button>
         ))}
       </nav>
       {tab === "summary" && <Summary base={base} d={d} canWrite={canWrite} who={who} go={setTab} />}
@@ -131,17 +132,11 @@ function Summary({ base, d, canWrite, who, go }: { base: string; d: Row; canWrit
   const val = d.validation as Row;
   const issues = asRows(val.issues);
   const NAMES: Record<string, string> = { scope: "Périmètre", objectives: "Objectifs", risks: "Risques majeurs", schedule: "Calendrier", team: "Équipe" };
-  const tile = (label: string, v: unknown) => (
-    <div className="rounded-lg border border-slate-200 bg-white p-3"><div className="text-xs text-slate-500">{label}</div><div className="text-lg font-semibold tabular">{s(v, "0")}</div></div>
-  );
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5" data-testid="plan-figures">
-        {tile("Cycles inclus", f.cycles_included)}{tile("Objectifs définis", f.objectives_defined)}{tile("Objectifs validés", f.objectives_validated)}
-        {tile("Risques à examiner", f.risks_to_examine)}{tile("Risques significatifs validés", f.significant_risks_validated)}
-        {tile("Travaux planifiés", f.tasks_planned)}{tile("Travaux non attribués", f.tasks_unassigned)}{tile("Budget horaire (h)", f.budget_hours)}
-        {tile("Conflits de calendrier", f.calendar_conflicts)}{tile("Décisions en attente", f.pending_decisions)}
-      </div>
+      <KeyFigures testId="plan-figures" items={([["Cycles inclus", f.cycles_included], ["Objectifs définis", f.objectives_defined], ["Objectifs validés", f.objectives_validated],
+        ["Risques à examiner", f.risks_to_examine], ["Risques significatifs validés", f.significant_risks_validated], ["Travaux planifiés", f.tasks_planned], ["Travaux non attribués", f.tasks_unassigned],
+        ["Budget horaire (h)", f.budget_hours], ["Conflits de calendrier", f.calendar_conflicts], ["Décisions en attente", f.pending_decisions]] as [string, unknown][]).map(([label, v]) => ({ label, value: s(v, "0") }))} />
       <Card>
         <CardTitle hint="critères satisfaits / critères du module">Complétude par module</CardTitle>
         <div className="grid gap-3 sm:grid-cols-5">
@@ -234,7 +229,7 @@ function Assistant({ base, canWrite, who }: { base: string; canWrite: boolean; w
           {list.map((p) => {
             const decide = (action: string) => call.mutate({ path: `proposals/${s(p.id)}/decision`, json: { author: who, action, note: note || null, acknowledge_obsolete: ack } });
             return (
-              <div key={s(p.id)} className="rounded-lg border border-slate-200 p-3" data-testid="proposal">
+              <div key={s(p.id)} className="rounded-md border border-slate-200 p-3" data-testid="proposal">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{s(p.title)}</span>
                   <Badge tone="warn">Proposition — non validée</Badge>

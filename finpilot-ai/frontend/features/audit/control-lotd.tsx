@@ -10,7 +10,7 @@ import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states"
 import { API_BASE, api } from "@/lib/api";
 import { loose, s } from "./common";
 import { SubTabs } from "@/components/ds";
-import { type CP, obj, rows, strs } from "./control-common";
+import { type CP, DocCounters, flatSummary, obj, rows, strs } from "./control-common";
 import { useL } from "./control-lotc-common";
 import { useD, useDCall } from "./control-lotd-common";
 import { DelegationForm, RuleEditor } from "./control-lotd-forms";
@@ -37,11 +37,7 @@ function Dash({ base, path, testid }: { base: string; path: string; testid: stri
   return (
     <Card data-testid={testid}>
       <CardTitle>Avancement documentaire</CardTitle>
-      <div className="grid gap-1 text-xs sm:grid-cols-2">
-        {Object.entries(d).filter(([k]) => k !== "reading_note").map(([k, v]) => (
-          <p key={k}><b>{k}</b> : {typeof v === "object" ? JSON.stringify(v) : s(v)}</p>
-        ))}
-      </div>
+      <DocCounters data={d} />
       <Note>{s(d.reading_note)}</Note>
     </Card>
   );
@@ -122,7 +118,7 @@ function Candidates({ base, canWrite, who }: CP) {
   return (
     <div className="space-y-2" data-testid="sod-candidates">
       {canWrite && <Button size="sm" onClick={() => call.mutate({ path: "sod/analyse", json: { author: who } })}>Exécuter l&apos;analyse (règles activées uniquement)</Button>}
-      {call.data ? <Note>Analyse : {JSON.stringify(obj(call.data).summary)} — paires écartées visibles : {rows(obj(call.data).excluded).length}</Note> : null}
+      {call.data ? <Note>Analyse : {flatSummary(obj(call.data).summary)} — paires écartées visibles : {rows(obj(call.data).excluded).length}</Note> : null}
       {!list.length ? <EmptyBox>Aucun candidat. Une absence de candidat n&apos;établit pas l&apos;absence de cumul si les responsabilités sont insuffisamment documentées.</EmptyBox> : (
         <table className="min-w-full text-xs">
           <thead><tr><th className="text-left">Personne</th><th>Règle</th><th>Périmètre</th><th>Période</th><th>État</th></tr></thead>

@@ -168,7 +168,7 @@ export function ReportView({
 function Stat({ label, value, tone = "neutral" }: { label: string; value: number; tone?: "ok" | "bad" | "neutral" }) {
   const color = tone === "ok" ? "text-emerald-700" : tone === "bad" ? "text-red-700" : "text-slate-900";
   return (
-    <div className="rounded-lg bg-slate-50 p-3">
+    <div className="rounded-md bg-slate-50 p-3">
       <p className={`text-2xl font-semibold tabular ${color}`}>{value}</p>
       <p className="text-xs text-slate-500">{label}</p>
     </div>

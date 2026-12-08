@@ -49,7 +49,7 @@ export function LeadTab({
   return (
     <div className="space-y-3">
       <details>
-        <summary className="cursor-pointer select-none rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold">Contrôles de cohérence de la balance</summary>
+        <summary className="cursor-pointer select-none rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-semibold">Contrôles de cohérence de la balance</summary>
         <Card className="mt-1">
           <CardTitle hint={`seuil de travail ${money(d.threshold)}`}>N-1 {s(d.period_n1)} → N {s(d.period_n)}</CardTitle>
           <ul className="grid gap-1 text-sm" data-testid="lead-checks">
@@ -87,7 +87,7 @@ export function LeadTab({
                     <tr key={s(a.account)} className={cn("border-t border-slate-100", a.significant ? "bg-amber-50" : "")} title={detail}>
                       <td className="pr-2">
                         {onAccount ? (
-                          <button type="button" className="font-mono underline decoration-dotted hover:text-blue-800" aria-label={`Grand livre du compte ${s(a.account)}`} onClick={() => onAccount(s(a.account), s(a.label, ""))}>
+                          <button type="button" className="font-mono underline decoration-dotted hover:text-navy-800" aria-label={`Grand livre du compte ${s(a.account)}`} onClick={() => onAccount(s(a.account), s(a.label, ""))}>
                             {s(a.account)}
                           </button>
                         ) : <span className="font-mono">{s(a.account)}</span>}

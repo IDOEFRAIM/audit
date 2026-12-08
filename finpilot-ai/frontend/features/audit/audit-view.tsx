@@ -24,6 +24,7 @@ import { PlanView } from "./plan-view";
 import { ControlView } from "./control-view";
 import { UnderstandingView } from "./understanding-view";
 import { PlanningTab } from "./planning-tab";
+import { ReviewQueue } from "./review-queue";
 import { RequestsView } from "./requests-view";
 import { SummaryTab } from "./summary-tab";
 import { VersionsView } from "./versions-view";
@@ -32,7 +33,7 @@ const DISCLAIMER =
   "Outil d'aide à l'audit : les tests dépistent des points à examiner ; seules les conclusions saisies par l'auditeur engagent la mission. Aucune assurance ni conformité réglementaire n'est affirmée ; seuils de travail non normatifs.";
 
 export type AuditTab =
-  | "plan" | "planning" | "understanding" | "knowledge" | "controls" | "evaluation" | "cycles" | "bank" | "requests" | "versions" | "misstatements" | "findings" | "summary" | "followup";
+  | "plan" | "planning" | "understanding" | "knowledge" | "controls" | "evaluation" | "cycles" | "bank" | "requests" | "versions" | "reviewqueue" | "misstatements" | "findings" | "summary" | "followup";
 
 /** Écrans de la démarche : titre, sous-titre et adresse. Le programme et les travaux sont dans « cycles ». */
 export const AUDIT_SCREENS: Record<AuditTab, { title: string; subtitle: string; href: string; phase: number }> = {
@@ -45,6 +46,7 @@ export const AUDIT_SCREENS: Record<AuditTab, { title: string; subtitle: string; 
   cycles: { title: "Contrôle des cycles", subtitle: "Cycle et feuille maîtresse à gauche ; programme de travail, feuilles de travail et échantillons du cycle choisi à droite.", href: "/audit/cycles", phase: 4 },
   bank: { title: "Rapprochement bancaire", subtitle: "Relevé de la banque pointé avec le compte 52x du journal : pointages confirmés, éléments expliqués et écarts non expliqués.", href: "/audit/rapprochement", phase: 4 },
   requests: { title: "Pièces & circularisation", subtitle: "Pièces demandées au client (PBC) et confirmations directes des tiers : suivi des réponses, écarts et taux de couverture.", href: "/audit/demandes", phase: 4 },
+  reviewqueue: { title: "Travaux à revoir", subtitle: "Tout ce qui demande votre attention dans la mission : revues en attente, corrections, preuves modifiées, contradictions, décisions et blocages.", href: "/audit/travaux-a-revoir", phase: 0 },
   versions: { title: "Versions de balance", subtitle: "Écarts entre deux versions des données (V1 contre V2) : comptes créés, supprimés ou modifiés, impact sur le résultat et feuilles de travail à revoir.", href: "/audit/versions", phase: 1 },
   misstatements: { title: "Écarts d'audit", subtitle: "Écarts relevés, effet cumulé sur le résultat et comparaison au seuil de signification.", href: "/audit/ecarts", phase: 5 },
   findings: { title: "Points d'audit", subtitle: "Constats communiqués à la direction et leur statut.", href: "/audit/points", phase: 5 },
@@ -60,7 +62,7 @@ export function AuditView({ tab }: { tab?: AuditTab }) {
           title={screen?.title ?? ""}
           subtitle={tab === "cycles" ? undefined : screen?.subtitle}
           info={tab === "cycles" ? <>{screen?.subtitle} {DISCLAIMER}</> : DISCLAIMER}
-          crumbs={(() => { const at = findCurrent(screen?.href ?? ""); return [{ label: at?.stage ? `${at.stage.n}. ${at.stage.label}` : "Espace mission" }]; })()}
+          crumbs={(() => { const at = findCurrent(screen?.href ?? ""); return [{ label: at?.stage ? `Étape ${at.stage.n}` : "Espace mission" }]; })()}
         />
       )}
       <OrgGate>{(org) => <Missions key={org.id} orgId={org.id} tab={tab} />}</OrgGate>
@@ -188,6 +190,7 @@ function Screen({ orgId, e, tab }: { orgId: string; e: AuditEngagement; tab: Aud
       {tab === "cycles" && <CycleWorkspace base={base} open={open} author={author} />}
       {tab === "requests" && <RequestsView base={base} open={open} author={author} />}
       {tab === "versions" && <VersionsView base={base} />}
+      {tab === "reviewqueue" && <ReviewQueue base={base} />}
       {tab === "bank" && <BankView base={base} open={open} author={author} />}
       {tab === "misstatements" && <MisstatementsTab base={base} open={open} author={author} />}
       {tab === "findings" && <FindingsTab base={base} open={open} author={author} />}

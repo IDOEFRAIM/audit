@@ -32,7 +32,7 @@ function ActivityNode({ data, selected }: NodeProps<Node<{ n: Row }>>) {
   const kind = s(n.kind);
   const shape = kind === "start" || kind === "end" ? "rounded-full" : kind === "decision" ? "rounded-md border-dashed" : "rounded-md";
   return (
-    <div className={`w-[150px] border-2 px-2 py-1 text-center text-[11px] ${shape} ${selected ? "border-blue-600" : "border-slate-600"}`} style={{ background: TONE[s(n.status)] ?? "#fff" }}>
+    <div className={`w-[150px] border-2 px-2 py-1 text-center text-[11px] ${shape} ${selected ? "border-navy-700" : "border-slate-600"}`} style={{ background: TONE[s(n.status)] ?? "#fff" }}>
       <Handle type="target" position={Position.Left} />
       <div className="font-medium leading-tight">{kind === "decision" ? "◇ " : ""}{s(n.label, "(sans intitulé)")}</div>
       <div className="mt-0.5 text-[9px] text-slate-600">
@@ -245,7 +245,7 @@ function Workbench({ base, p, canWrite, who, studio }: { base: string; p: Row; c
         <thead><tr><th>#</th><th>Activité</th><th>Type</th><th>Acteur</th><th>Responsabilité</th><th>Statut</th><th>Contrôles</th><th>Successeurs</th></tr></thead>
         <tbody>
           {nodes.map((n, i) => (
-            <tr key={s(n.id)} className={sel?.id === n.id ? "bg-blue-50" : ""} onClick={() => setSel({ kind: "node", id: s(n.id) })}>
+            <tr key={s(n.id)} className={sel?.id === n.id ? "bg-navy-50" : ""} onClick={() => setSel({ kind: "node", id: s(n.id) })}>
               <td>{i + 1}</td><td>{s(n.label)}</td><td>{KINDS[s(n.kind)]}</td>
               <td>{opts.actors.find((a) => a.id === n.actor_id)?.name ? s(opts.actors.find((a) => a.id === n.actor_id)?.name) : "—"}</td>
               <td>{n.category ? LABEL[s(n.category)] : "—"}</td><td>{LABEL[s(n.status)]}</td><td>{text(n.controls) || "—"}</td>
@@ -258,7 +258,7 @@ function Workbench({ base, p, canWrite, who, studio }: { base: string; p: Row; c
         <thead><tr><th>#</th><th>Activité</th><th>Type</th><th>Acteur</th><th>Responsabilité</th><th>Statut</th><th>Contrôles</th><th>Successeurs</th></tr></thead>
         <tbody>
           {nodes.map((n, i) => (
-            <tr key={s(n.id)} className={sel?.id === n.id ? "bg-blue-50" : ""} onClick={() => setSel({ kind: "node", id: s(n.id) })}>
+            <tr key={s(n.id)} className={sel?.id === n.id ? "bg-navy-50" : ""} onClick={() => setSel({ kind: "node", id: s(n.id) })}>
               <td>{i + 1}</td><td>{s(n.label)}</td><td>{KINDS[s(n.kind)]}</td>
               <td>{opts.actors.find((a) => a.id === n.actor_id)?.name ? s(opts.actors.find((a) => a.id === n.actor_id)?.name) : "—"}</td>
               <td>{n.category ? LABEL[s(n.category)] : "—"}</td><td>{LABEL[s(n.status)]}</td><td>{text(n.controls) || "—"}</td>

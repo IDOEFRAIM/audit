@@ -16,7 +16,7 @@ export function Section({ id, title, defaultOpen = true, children }: { id: strin
     }
   }, [id]);
   return (
-    <details id={id} ref={ref} open={defaultOpen} className="rounded-xl border border-slate-200 bg-white shadow-sm">
+    <details id={id} ref={ref} open={defaultOpen} className="rounded-md border border-slate-200 bg-white ">
       <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold">{title}</summary>
       <div className="px-4 pb-4">
         <Embedded>{children}</Embedded>

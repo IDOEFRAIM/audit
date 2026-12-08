@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { Menu, MessageSquare } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ChatView } from "@/features/ai/chat-view";
@@ -13,7 +14,9 @@ import { ProgressBar, StatusChip } from "@/components/ui/status";
 import { fetchHealth } from "@/lib/api";
 import { useMission } from "@/lib/mission-context";
 import { useOrg } from "@/lib/org-context";
+import { MissionSearch } from "@/components/provenance";
 import { cn } from "@/lib/utils";
+import { MODE_LABEL, useWorkMode, type WorkMode } from "@/lib/work-mode";
 
 /** Avancement de la mission en 7 étapes, les mêmes que dans le menu. */
 function MissionProgress({ base }: { base: string }) {
@@ -61,6 +64,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
   const { orgs, active, setActiveId } = useOrg();
   const { missions, current, select, base, author, setAuthor } = useMission();
   const [assistant, setAssistant] = useState(false);
+  const { mode, setMode } = useWorkMode();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -73,17 +77,17 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const sel = cn(fieldClass, "h-8 w-auto max-w-56 text-xs font-medium");
+  const sel = cn(fieldClass, "h-8 w-auto max-w-44 text-xs font-medium");
   return (
     <header className="sticky top-0 z-30 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 bg-white px-3 py-1.5">
       <DemoBanner />
       <button
         type="button"
         aria-label="Menu"
-        className="rounded-md border border-slate-300 px-2 py-1 text-xs md:hidden"
+        className="rounded-md border border-slate-300 px-2 py-1 text-xs" title="Replier ou afficher le menu"
         onClick={onMenu}
       >
-        ☰
+        <Menu aria-hidden className="h-4 w-4" />
       </button>
       <Link href="/audit" className="text-sm font-semibold tracking-tight">FinPilot AI</Link>
       <span aria-hidden="true" className="hidden h-5 w-px bg-slate-200 sm:block" />
@@ -124,23 +128,27 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       )}
       <div className="ml-auto flex items-center gap-2">
         {current?.status === "open" && (
-          <label className="hidden items-center gap-1 text-xs text-slate-600 xl:flex" title="Nom enregistré comme auteur de vos travaux. Déclaratif : il n'est pas authentifié.">
-            Intervenant
+          <label className="hidden items-center gap-1 text-xs text-slate-600 2xl:flex xl:flex" title="Nom enregistré comme auteur de vos travaux. Déclaratif : il n'est pas authentifié.">
+            <span className="hidden 2xl:inline">Intervenant</span>
             <input
               aria-label="Intervenant (nom enregistré sur les travaux)"
-              className={cn(fieldClass, "h-8 w-40 text-xs")}
+              placeholder="Intervenant" className={cn(fieldClass, "h-8 w-32 text-xs")}
               value={author}
               onChange={(e) => setAuthor(e.target.value)}
             />
           </label>
         )}
+        {base && <MissionSearch />}
+        <select aria-label="Mode de travail" title="Standard : menu et repères · Grand espace : menu replié · Concentration : menu et repères masqués" className={cn(fieldClass, "h-8 w-auto text-xs")} value={mode} onChange={(e) => setMode(e.target.value as WorkMode)}>
+          {(Object.keys(MODE_LABEL) as WorkMode[]).map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
+        </select>
         <button
           type="button"
           onClick={() => setAssistant(true)}
           title="Poser une question sur vos chiffres (Alt+A)"
-          className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+          className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded bg-navy-800 px-3 text-xs font-medium text-white hover:bg-navy-700"
         >
-          ✨ Assistant Audit
+          <MessageSquare aria-hidden className="h-3.5 w-3.5" /> Assistant Audit
         </button>
       </div>
       <Drawer open={assistant} title="Assistant Audit" onClose={() => setAssistant(false)}>

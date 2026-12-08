@@ -1,7 +1,9 @@
 "use client";
 
+import { usePersistentState } from "@/lib/use-persistent";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { segClass, tabClass } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { EmptyBox, ErrorBox, Loading, fieldClass } from "@/components/ui/states";
@@ -201,7 +203,7 @@ function Legacy({ base, canWrite, who }: CP) {
               Ancienne saisie — risque (texte libre) : « {s(lg.risk_text)} » · niveau {s(lg.risk_level)} · conception {s(lg.design)} · fonctionnement {s(lg.operating)}
               {c.historical_positive === true && <> · <strong>{s(c.reconfirmation)}</strong></>}
             </p>
-            {rows(c.similar_risks).length > 0 && <p className="text-xs text-blue-800">Risques du registre à examiner (proposition indicative) : {rows(c.similar_risks).map((r) => s(r.title)).join(" ; ")}</p>}
+            {rows(c.similar_risks).length > 0 && <p className="text-xs text-navy-800">Risques du registre à examiner (proposition indicative) : {rows(c.similar_risks).map((r) => s(r.title)).join(" ; ")}</p>}
             <CandidateCard c={c} controls={controls} call={call} canWrite={canWrite} who={who} />
           </div>
         );
@@ -212,29 +214,29 @@ function Legacy({ base, canWrite, who }: CP) {
 }
 
 export function ControlView({ base, open, author }: { base: string; open: boolean; author: string }) {
-  const [tab, setTab] = useState<Tab>("dashboard");
+  const [tab, setTab] = usePersistentState<Tab>(base, "control-tab", "dashboard");
   const who = author.trim();
   const canWrite = open && !!who;
   const group = GROUPS.find((g) => g.tools.some((t) => t[0] === tab));
   const cur = TABS.find((t) => t[0] === tab);
   return (
-    <div className="space-y-4" data-testid="control-view">
+    <div className="space-y-3" data-testid="control-view">
       {!who && <p className="text-xs text-amber-700">Renseignez le champ Intervenant (barre du haut) pour saisir.</p>}
-      <nav className="sticky top-0 z-20 -mx-1 space-y-2 border-b border-slate-200 bg-slate-50/95 px-1 pb-2 pt-1 backdrop-blur" aria-label="Parcours de l'évaluation du contrôle interne">
-        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Étapes">
-          <button type="button" role="tab" aria-selected={tab === "dashboard"} onClick={() => setTab("dashboard")} className={`rounded-full px-3 py-1.5 text-sm font-medium ${tab === "dashboard" ? "bg-slate-900 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"}`}>Accueil</button>
+      <nav data-chrome className="space-y-1.5 border-b border-slate-200" aria-label="Parcours de l'évaluation du contrôle interne">
+        <div className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-md border border-slate-200 bg-white p-0.5" role="tablist" aria-label="Étapes">
+          <button type="button" role="tab" aria-selected={tab === "dashboard"} onClick={() => setTab("dashboard")} className={segClass(tab === "dashboard")}>Accueil</button>
           {GROUPS.map((g) => {
             const on = group?.n === g.n;
             return (
-              <button key={g.n} type="button" role="tab" aria-selected={on} onClick={() => setTab(on ? tab : g.tools[0][0])} title={g.goal} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ${on ? "bg-slate-900 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"}`}>
-                <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-xs ${on ? "bg-white text-slate-900" : "bg-slate-200"}`}>{g.n}</span>{g.title}
+              <button key={g.n} type="button" role="tab" aria-selected={on} onClick={() => setTab(on ? tab : g.tools[0][0])} title={g.goal} className={segClass(on)}>
+                <span className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] ${on ? "bg-white text-navy-900" : "bg-slate-200 text-slate-700"}`}>{g.n}</span>{g.title}
               </button>
             );
           })}
         </div>
         {group && (
-          <div className="flex flex-wrap items-center gap-1" aria-label={`Outils de l'étape ${group.n}`}>
-            {group.tools.map(([k, label]) => <Button key={k} size="sm" variant={tab === k ? "primary" : "outline"} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>{label}</Button>)}
+          <div className="flex flex-wrap items-center gap-x-4" aria-label={`Outils de l'étape ${group.n}`}>
+            {group.tools.map(([k, label]) => <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)} className={tabClass(tab === k)}>{label}</button>)}
           </div>
         )}
         <p className="sr-only" data-testid="control-breadcrumb">{group ? `Étape ${group.n} · ${group.title} › ` : ""}<strong>{cur?.[1]}</strong> — {cur?.[2]}</p>

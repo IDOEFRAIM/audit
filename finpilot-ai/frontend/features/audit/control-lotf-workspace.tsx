@@ -56,7 +56,7 @@ export function FindingsWorkspace(p: CP) {
               <li key={s(f.id)}>
                 <button type="button" data-fid={s(f.id)} aria-current={on ? "true" : undefined} onClick={() => choose(s(f.id))}
                   className={cn("block w-full border-l-2 px-3 py-2 text-left", on ? "border-navy-800 bg-navy-50" : "border-transparent hover:bg-slate-50")}>
-                  <span className="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{s(f.ref)}</span><Pill tone={SEV_TONE[s(f.severity)] ?? "neutral"}>{s(f.severity_label)}</Pill></span>
+                  <span className="flex items-center justify-between gap-2 text-xs text-slate-600"><span>{s(f.ref)}</span><Pill tone={SEV_TONE[s(f.severity)] ?? "neutral"}>{s(f.severity_label)}</Pill></span>
                   <span className="mt-0.5 line-clamp-2 text-sm font-medium text-slate-900">{s(f.title)}</span>
                   <span className="mt-1 block text-[11px] text-slate-600">{s(f.qualification_label)} · {s(f.review_label)} · {s(f.communication_label)}</span>
                   {obj(f.freshness).state !== "ok" && <span className="mt-0.5 block text-[11px] font-medium text-amber-800">{s(obj(f.freshness).label)}</span>}

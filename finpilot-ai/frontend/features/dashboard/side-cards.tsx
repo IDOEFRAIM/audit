@@ -26,7 +26,7 @@ export function TopAccounts({ data }: { data: Analysis }) {
               </div>
               <div className="mt-1 h-1.5 rounded bg-slate-100">
                 <div
-                  className={`h-1.5 rounded ${r.kind === "revenue" ? "bg-blue-600" : "bg-amber-500"}`}
+                  className={`h-1.5 rounded ${r.kind === "revenue" ? "bg-navy-700" : "bg-amber-500"}`}
                   style={{ width: `${(Math.abs(Number(r.amount)) / max) * 100}%` }}
                 />
               </div>
@@ -59,7 +59,7 @@ export function AlertsCard({ data }: { data: Analysis }) {
           )}
         </div>
       )}
-      <Link href="/anomalies" className="mt-3 inline-block text-sm font-medium text-blue-700 underline">
+      <Link href="/anomalies" className="mt-3 inline-block text-sm font-medium text-navy-700 underline">
         Ouvrir les anomalies
       </Link>
       <p className="mt-2 text-xs text-slate-500">Un signal à vérifier n&apos;est pas une irrégularité avérée.</p>

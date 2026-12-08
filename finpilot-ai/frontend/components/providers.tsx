@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { ProvenanceProvider } from "@/components/provenance";
 import { MissionProvider } from "@/lib/mission-context";
+import { WorkModeProvider } from "@/lib/work-mode";
 import { OrgProvider } from "@/lib/org-context";
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -11,7 +12,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <OrgProvider>
-        <MissionProvider><ProvenanceProvider>{children}</ProvenanceProvider></MissionProvider>
+        <MissionProvider><WorkModeProvider><ProvenanceProvider>{children}</ProvenanceProvider></WorkModeProvider></MissionProvider>
       </OrgProvider>
     </QueryClientProvider>
   );
