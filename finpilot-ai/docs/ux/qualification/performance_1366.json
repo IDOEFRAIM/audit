@@ -1,0 +1,138 @@
+{
+ "resolution": "1366x768",
+ "mesures": [
+  {
+   "mesure": "Cockpit : chargement jusqu'à la liste « À faire »",
+   "ms_machine": 862,
+   "ok": true
+  },
+  {
+   "mesure": "Cockpit : jusqu'aux indicateurs réels des étapes II et III",
+   "ms_machine": 5759,
+   "ok": true
+  },
+  {
+   "mesure": "Évaluation : accueil du contrôle interne prêt",
+   "ms_machine": 4206,
+   "ok": true
+  },
+  {
+   "mesure": "QCI : ouverture du questionnaire (63 questions)",
+   "ms_machine": 168,
+   "ok": true
+  },
+  {
+   "mesure": "QCI : ouverture du détail d'une question",
+   "ms_machine": 175,
+   "ok": true
+  },
+  {
+   "mesure": "QCI : passage à la question suivante",
+   "ms_machine": 444,
+   "ok": true
+  },
+  {
+   "mesure": "Provenance : recherche puis ouverture d'un contrôle (liens chargés)",
+   "ms_machine": 1187,
+   "ok": true
+  },
+  {
+   "mesure": "Provenance : récupération des 12 listes (séquentiel puis parallèle, sans cache)",
+   "detail": {
+    "seq": [
+     {
+      "p": "knowledge/evidence",
+      "ms": 60,
+      "kb": 7
+     },
+     {
+      "p": "control/controls",
+      "ms": 41,
+      "kb": 8
+     },
+     {
+      "p": "control/objectives",
+      "ms": 66,
+      "kb": 1
+     },
+     {
+      "p": "plan/risks",
+      "ms": 109,
+      "kb": 4
+     },
+     {
+      "p": "knowledge/procedures",
+      "ms": 42,
+      "kb": 10
+     },
+     {
+      "p": "knowledge/observations",
+      "ms": 28,
+      "kb": 5
+     },
+     {
+      "p": "knowledge/interviews",
+      "ms": 30,
+      "kb": 28
+     },
+     {
+      "p": "control/lotf/findings",
+      "ms": 1157,
+      "kb": 3
+     },
+     {
+      "p": "control/lotc/tests",
+      "ms": 2466,
+      "kb": 875
+     },
+     {
+      "p": "control/lotg/evidence-history",
+      "ms": 46,
+      "kb": 6
+     },
+     {
+      "p": "control/lotg/evidence-alerts",
+      "ms": 619,
+      "kb": 0
+     },
+     {
+      "p": "control/lotg/evidence-reviews",
+      "ms": 28,
+      "kb": 1
+     }
+    ],
+    "parallel_ms": 2997
+   }
+  },
+  {
+   "mesure": "Feuille de test : ouverture (100 opérations × 8 attributs)",
+   "ms_machine": 7957,
+   "ok": true
+  },
+  {
+   "mesure": "Feuille de test : 30 flèches ↓ (navigation)",
+   "ms_machine": 2716,
+   "ok": true
+  },
+  {
+   "mesure": "Feuille de test : sauvegarde d'un résultat (touche → « Enregistré »)",
+   "ms_machine": 117,
+   "ok": true
+  },
+  {
+   "mesure": "Matrice : affichage",
+   "ms_machine": 8536,
+   "ok": true
+  },
+  {
+   "mesure": "Rapport : ouverture de la prévisualisation PDF",
+   "ms_machine": 468,
+   "ok": true
+  },
+  {
+   "mesure": "Travaux à revoir : chargement de la vue",
+   "ms_machine": 437,
+   "ok": true
+  }
+ ]
+}

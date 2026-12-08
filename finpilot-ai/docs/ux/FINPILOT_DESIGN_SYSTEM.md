@@ -1,58 +1,80 @@
-# FinPilot — design system
+# FinPilot — design system (fondations visuelles)
 
-Implémentation : `frontend/app/globals.css` (tokens), `frontend/components/ds.tsx` (composants du design system), `frontend/components/ui/*` (composants existants conservés : Button, Badge, Card, Drawer, états). Technologies inchangées : Tailwind 4, React, `class-variance-authority`. Aucune dépendance ajoutée.
+Référence vivante : l'adresse **`/design-system`** de l'application (hors menu, données d'illustration) montre couleurs, typographie, composants, états et modèles de pages. Planche d'ensemble : `screens/planche_coherence.png`.
 
-## 1. Couleurs (tokens)
-| Rôle | Token | Valeur | Usage |
-|---|---|---|---|
-| Identité, action principale | `navy-800` / `navy-900` / `navy-950` | `#132d54` / `#0c2142` / `#081a36` | bouton principal, titres, menu de gauche |
-| Survol / secondaire | `navy-700`, `navy-600` | `#1b3a68`, `#264a7c` | survol, focus |
-| Fonds de sélection | `navy-50`, `navy-100`, `navy-200` | `#f2f5fa`, `#e3eaf4`, `#c7d4e8` | ligne active, panneau ancré, bordure d'info |
-| Neutres | `slate-*` | existants | texte, bordures, fonds |
-| **Positif** | `emerald-*` | existants | état terminé, réponse enregistrée — *uniquement* |
-| **Attention** | `amber-*` | existants | à revoir, alerte, décision attendue — *uniquement* |
-| **Erreur / blocage** | `red-*` | existants | blocage, contradiction ouverte, exception — *uniquement* |
+Code : `frontend/app/globals.css` (jetons et styles de base), `components/ds.tsx` (composants), `components/templates.tsx` (modèles de pages), `components/ui/*` (bouton, champs, badge, carte, tiroir, états), `components/provenance.tsx` (panneau transversal).
 
-Règle : la couleur ne porte jamais seule l'information ; chaque état a un libellé texte (« Blocage », « Attention », « Terminée »).
+## 1. Identité
+Sobre, rigoureuse, dense. **Un seul accent (bleu marine)**, des neutres, trois couleurs de sens. Pas de dégradé, pas d'ombre décorative (sauf tiroir, menu déroulant et fenêtre de confirmation), pas d'emoji, pas de mosaïque de cartes, pas d'animation.
 
-## 2. Typographie et espacement
-- Police : Geist (déjà chargée), repli système. Titre de page 20 px/600 ; titre de panneau 14 px/600 ; texte 14 px ; aide et métadonnées 12 px ; chiffres en `tabular-nums` (classe `tabular`).
-- Échelle d'espacement : 4 · 8 · 12 · 16 · 24 px (classes Tailwind 1, 2, 3, 4, 6). Densité des tableaux : 6 px vertical.
-- Rayons : 4 à 6 px (`rounded`, `rounded-md`). Plus de cartes à grand rayon ni d'ombre portée, sauf le tiroir modal.
-- Pas de dégradé, pas d'animation décorative.
+## 2. Couleurs
+| Jeton | Valeur | Usage |
+|---|---|---|
+| `navy-950` / `900` / `800` / `700` / `600` | `#081a36` `#0c2142` `#132d54` `#1b3a68` `#264a7c` | menu · titres · **action principale et sélection** · survol · focus |
+| `navy-200` / `100` / `50` | `#c7d4e8` `#e3eaf4` `#f2f5fa` | bordure d'information · sélection légère · ligne active |
+| `slate-*` | Tailwind | texte (900 principal, 600 secondaire, 500 aide), bordures (200), séparateurs (100) |
+| Fond / texte | `#f6f7f9` / `#0f1b2d` | application |
+| **Positif** `emerald` | | terminé, concordant, enregistré |
+| **Attention** `amber` | | à revoir, décision attendue, non enregistré |
+| **Erreur** `red` | | blocage, exception, contradiction, échec |
 
-## 3. Composants
+Règles : les trois couleurs de sens ne servent **jamais** à décorer ; une couleur ne porte jamais seule l'information (libellé ou symbole obligatoire) ; sur fond sélectionné, l'aide passe en `slate-600` (contraste).
 
-| Composant | Fichier | Rôle | Écrans qui l'utilisent |
-|---|---|---|---|
-| `PageTitle` | `ds.tsx` | Fil d'Ariane, titre, phrase d'aide, actions | cockpit |
-| `PageHeader` (existant, restylé) | `ui/card.tsx` | idem pour les écrans non migrés (fil d'Ariane ajouté) | tous les écrans d'étape |
-| `Panel` | `ds.tsx` | bloc titré (remplace la carte générique) | cockpit, entretiens |
-| `Pill` | `ds.tsx` | état métier, 5 tons (neutre, info, ok, attention, erreur) | cockpit, entretiens, observations, QCI |
-| `Notice` | `ds.tsx` | alerte en ligne (info, attention, erreur, ok) | cockpit, formulaires |
-| `TableShell` | `ds.tsx` | tableau de travail : en-tête fixe, défilement interne, densité | QCI, observations |
-| `EmptyState` | `ds.tsx` | état vide : dit pourquoi et propose le geste suivant | disponible |
-| `Rail` | `ds.tsx` | navigation contextuelle verticale groupée, avec compteurs | prise de connaissance |
-| `FormRow` | `ds.tsx` | libellé visible au-dessus du champ, aide, message d'erreur, astérisque requis | entretiens, observations |
-| `DockedPanel` | `ds.tsx` | détail à côté de la liste (Échap pour fermer) ; la liste garde sa position | QCI |
-| `Drawer` (existant) | `ui/drawer.tsx` | formulaire de création en tiroir modal | nouvel entretien, nouvelle observation |
-| `useUnsavedGuard` | `ds.tsx` | prévient avant de quitter avec des saisies non enregistrées | entretiens |
-| `Button` (existant, couleur marine) | `ui/button.tsx` | primaire / contour / fantôme / danger | partout |
-| `Stat`, `Know`, `DecisionBox`, `Section`, `SubTabs` | `ds.tsx` (fusionnés depuis l'ancien `control-ui.tsx`, supprimé) | décision avec motif en ligne, sections repliables, onglets sobres | étape 3 |
-| `WorkspaceLayout`, `SaveIndicator`, `HistoryPanel`, `ErrorState`, `ConfirmationDialog` | `ds.tsx` | espace à trois zones, enregistrement, historique, erreur, confirmation | constats, feuille de test, provenance |
-| `ProvenancePanel`, `ProvLink`, `useProvenance` | `components/provenance.tsx` | panneau transversal de provenance (lecture seule ; réexamen par le formulaire existant) | QCI, feuille de test, constats, cartographie |
+## 3. Typographie (Geist)
+| Rôle | Taille / graisse |
+|---|---|
+| Titre d'accueil (cockpit) | 20 / 600, `navy-900` |
+| Titre de page | 16 / 600, `navy-900` |
+| Titre de section ou de panneau | 14 / 600 (12 / 600 dans une surface) |
+| Texte courant | 14 / 400 |
+| Tableaux, formulaires, boutons | 13 |
+| Aide, métadonnées | 12 |
+| Chiffres | `tabular` ; montants alignés à droite |
 
-### Un seul kit
-L'ancien kit de l'étape 3 est fusionné dans `ds.tsx`. Voir `FINPILOT_UX_PILOTS_REPORT.md` §5 pour la correspondance avec la nomenclature demandée et ce qui reste à construire.
+## 4. Dimensions et espacements
+- Échelle : 4 · 8 · 12 · 16 · 24 px. Entre blocs d'une page : 8 à 12 px.
+- Contrôles : **32 px** (champ, bouton), **28 px** (petit bouton), 24 px (segment interne).
+- Rayons : **4 px** (contrôles, pastilles), **6 px** (panneaux). Cercles réservés aux numéros d'étape et indicateurs d'état.
+- Barre supérieure ≈ 44 px (plus bandeau de démonstration) ; menu 256 px ; panneau de détail 336 à 480 px.
 
-## 4. Règles d'interaction
-1. **Une action principale par bloc** (bouton marine) ; les autres sont en contour ou repliées (« Autres actions »).
-2. **Formulaires** : libellé visible, jamais un texte indicatif seul ; champs essentiels d'abord, le reste dans « Compléments » (`<details>`) ; valeur inconnue dite (« Inconnue pour l'instant », « Non précisé »), jamais un champ vide silencieux ; message d'erreur sous le champ.
-3. **Création = tiroir ; modification simple = panneau ancré ; travail complexe = page dédiée.** La liste n'est jamais remplacée par le formulaire.
-4. **Aucun identifiant technique ni JSON** à l'écran.
-5. **Feedback** : une sauvegarde affiche un statut (« Réponse enregistrée ») ; une modification non enregistrée est signalée et protégée à la fermeture de l'onglet.
-6. **Clavier** : tout élément interactif est un `button` ou un lien ; focus visible marine ; Échap ferme tiroirs et panneaux ; Alt + 1–7 pour les étapes.
-7. **Limites professionnelles toujours visibles** : mention « Une réponse Oui ne démontre pas… », « Ce que ces chiffres ne disent pas ». Aucun garde-fou n'est masqué pour simplifier.
+## 5. Icônes
+Bibliothèque unique : **lucide-react**, 14–16 px, trait par défaut, toujours accompagnées d'un libellé ou d'un nom accessible. Symboles de grille (✓ ! ⊘ NA ·) réservés à la feuille de test, toujours avec libellé accessible et légende.
 
-## 5. À construire (non réalisé)
-Composants de revue (visas, historique des états), composant d'historique (journal des versions), panneau de provenance (voir plan), tableau à colonnes configurables et tri, sélection multiple, filtres persistants, fenêtre modale de confirmation, état de chargement squelette. Les états de chargement existants (`Loading`, `ErrorBox`, `EmptyBox`) restent en place.
+## 6. Navigation : quatre niveaux, quatre styles
+| Niveau | Rôle | Style |
+|---|---|---|
+| 1 | Espace mission et 7 étapes | menu latéral marine |
+| 2 | Moments d'une étape (Préparer, Évaluer…) | contrôle **segmenté** plein (`segClass`) |
+| 3 | Outils / sections | **onglets soulignés** (`tabClass`) |
+| 4 | Vues internes à un outil | segmenté **léger** (`SubTabs`) |
+Au-delà de 7 destinations : rail vertical groupé (`Rail`). Jamais deux rangées du même style.
+
+## 7. Tableaux
+En-tête fond clair, texte 12 px semi-gras, bordure basse ; lignes séparées par un filet ; densité 6 px ; survol discret ; ligne active `navy-50` ; montants à droite ; en-tête et colonne de référence fixes quand le tableau défile (`TableShell`). Les styles de base s'appliquent à **tout** tableau de l'application (couche `base`, donc précisables par écran).
+
+## 8. Formulaires
+Libellé visible au-dessus (`FormRow`), obligatoire marqué `*`, aide dessous, erreur près du champ, valeur absente dite (« Inconnu »). Essentiel d'abord, compléments repliés. Création en tiroir ; modification simple en panneau ancré ; travail complexe en page.
+
+## 9. Panneaux
+- `DockedPanel` : détail à côté d'une liste (en-tête marine clair, « Fermer (Échap) »).
+- `Drawer` : création, modal.
+- `ProvenancePanel` : provenance transversale, redimensionnable, lecture seule.
+- `Surface` / `Panel` : la seule « boîte » (filet, en-tête de 32 px).
+
+## 10. États
+`Pill` / `Badge` / `StatusChip` (même forme), `Notice` (information, attention, erreur), `ErrorBox` / `ErrorState`, `Loading`, `EmptyState` (pourquoi c'est vide + geste suivant), `SaveIndicator`. Interaction : survol discret, focus visible marine 2 px, désactivé à 45 %.
+
+## 11. Modèles de pages (étapes IV à VII)
+Mises en page à emplacements, **sans donnée ni règle métier**. Ordre commun : barre d'outils → chiffres descriptifs → surface de travail.
+| Modèle | Usage futur |
+|---|---|
+| `GridTemplate` | tableaux comptables volumineux, feuilles de travail, registres de suivi |
+| `ReconciliationTemplate` | rapprochements : deux sources côte à côte, écarts dessous |
+| `AnalysisTemplate` | analyses et visualisations : graphique **toujours** accompagné du tableau des valeurs |
+| `EditorTemplate` | rédaction : plan · texte (≈ 68 caractères) · sources et preuves |
+| `ReportTemplate` | rapports : états explicites, aperçu fidèle, versions |
+| `WorkspaceLayout` (`ds`) | liste · fiche · contexte (constats) |
+| `KeyFigures` | bande de chiffres (remplace les mosaïques de cartes) |
+
+## 12. Limites connues de l'harmonisation
+Les écrans non refondus (planification détaillée, documents, imports, revue analytique, SoD/autorisations/IT hors tableau de bord) **héritent** des fondations (couleurs, contrôles, tableaux, cartes) mais gardent leur composition d'origine. Voir `FINPILOT_UX_BACKLOG_APRES_ETAPE_VII.md`.

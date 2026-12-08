@@ -1,0 +1,148 @@
+{
+ "resolution": "1366x768",
+ "outil": "axe-core 4.14.1",
+ "ecrans": [
+  {
+   "ecran": "CONTRÔLE de l'outil (éléments volontairement fautifs)",
+   "regles_verifiees_sans_violation": 31,
+   "a_verifier_manuellement": [
+    "color-contrastx1",
+    "label-content-name-mismatchx1"
+   ],
+   "violations": [
+    {
+     "id": "button-name",
+     "impact": "critical",
+     "help": "Buttons must have discernible text",
+     "count": 1,
+     "sample": [
+      "#axe-ctl > button | Fix any of the following:\n  Element does not have inner text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references "
+     ]
+    },
+    {
+     "id": "color-contrast",
+     "impact": "serious",
+     "help": "Elements must meet minimum color contrast ratio thresholds",
+     "count": 1,
+     "sample": [
+      "#axe-ctl > p | Fix any of the following:\n  Element has insufficient color contrast of 1.6 (foreground color: #cccccc, background color: #ffffff, font size: 12.0pt (16px), font weight: normal). Expected contrast rati"
+     ]
+    },
+    {
+     "id": "image-alt",
+     "impact": "critical",
+     "help": "Images must have alternative text",
+     "count": 1,
+     "sample": [
+      "img | Fix any of the following:\n  Element does not have an alt attribute\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist o"
+     ]
+    }
+   ]
+  },
+  {
+   "ecran": "Cockpit",
+   "regles_verifiees_sans_violation": 30,
+   "a_verifier_manuellement": [
+    "color-contrastx1",
+    "label-content-name-mismatchx1"
+   ],
+   "violations": []
+  },
+  {
+   "ecran": "Prise de connaissance › Entretiens",
+   "regles_verifiees_sans_violation": 26,
+   "a_verifier_manuellement": [
+    "color-contrastx1",
+    "label-content-name-mismatchx2"
+   ],
+   "violations": []
+  },
+  {
+   "ecran": "Cartographie",
+   "regles_verifiees_sans_violation": 26,
+   "a_verifier_manuellement": [
+    "color-contrastx1",
+    "label-content-name-mismatchx2"
+   ],
+   "violations": []
+  },
+  {
+   "ecran": "QCI avec détail ouvert",
+   "regles_verifiees_sans_violation": 34,
+   "a_verifier_manuellement": [
+    "aria-prohibited-attrx1",
+    "color-contrastx64",
+    "label-content-name-mismatchx2"
+   ],
+   "violations": []
+  },
+  {
+   "ecran": "Feuille de test (100 opérations)",
+   "regles_verifiees_sans_violation": 28,
+   "a_verifier_manuellement": [
+    "aria-prohibited-attrx1",
+    "color-contrastx1",
+    "label-content-name-mismatchx2"
+   ],
+   "violations": []
+  },
+  {
+   "ecran": "Feuille de test avec détail ouvert",
+   "regles_verifiees_sans_violation": 28,
+   "a_verifier_manuellement": [
+    "aria-prohibited-attrx1",
+    "color-contrastx1",
+    "label-content-name-mismatchx2"
+   ],
+   "violations": []
+  },
+  {
+   "ecran": "Matrice",
+   "regles_verifiees_sans_violation": 28,
+   "a_verifier_manuellement": [
+    "aria-prohibited-attrx1",
+    "color-contrastx1",
+    "label-content-name-mismatchx2"
+   ],
+   "violations": []
+  },
+  {
+   "ecran": "Constats (3 zones)",
+   "regles_verifiees_sans_violation": 28,
+   "a_verifier_manuellement": [
+    "aria-prohibited-attrx1",
+    "color-contrastx1",
+    "label-content-name-mismatchx2"
+   ],
+   "violations": []
+  },
+  {
+   "ecran": "Valider (tableau de bord)",
+   "regles_verifiees_sans_violation": 28,
+   "a_verifier_manuellement": [
+    "aria-prohibited-attrx1",
+    "color-contrastx1",
+    "label-content-name-mismatchx2"
+   ],
+   "violations": []
+  },
+  {
+   "ecran": "Travaux à revoir",
+   "regles_verifiees_sans_violation": 29,
+   "a_verifier_manuellement": [
+    "color-contrastx1",
+    "label-content-name-mismatchx2"
+   ],
+   "violations": []
+  },
+  {
+   "ecran": "Documents",
+   "regles_verifiees_sans_violation": 24,
+   "a_verifier_manuellement": [
+    "color-contrastx1",
+    "label-content-name-mismatchx2"
+   ],
+   "violations": []
+  }
+ ]
+}

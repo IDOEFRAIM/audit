@@ -69,3 +69,7 @@ Fait : Organisation (tableau + tiroir de création), Procédures (création en t
 8. **Espace mission** : « Travaux à revoir » (écran transversal), calendrier, livrables par étape.
 9. **Qualité** : accessibilité clavier et lecteur d'écran, grand écran, essais avec auditeurs, ajustements.
 Chaque étape se livre écran par écran, avec ses tests et ses captures avant/après.
+
+---
+## Mise à jour — généralisation
+Parcours rejoués avec écritures réelles : feuille de 100 opérations (saisie, exception, calcul confirmé et contesté, pièces, panne réseau, rechargement, soumission) et cartographie (brouillon et validée). État des 20 parcours de référence : `FINPILOT_UX_QUALIFICATION_MATRIX.md` §1. Ordre de reprise : `FINPILOT_UX_RESIDUAL_BACKLOG.md` §D.

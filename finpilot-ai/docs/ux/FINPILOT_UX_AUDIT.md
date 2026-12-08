@@ -47,3 +47,16 @@ Gravité : **A** bloque ou fait perdre du travail · **B** ralentit ou induit en
 | Ressaisie de « Personne ayant répondu » | à chaque question | une fois par entretien (reprise de la question précédente) | test |
 | QCI : en-tête du tableau | sous la ligne de flottaison (> 768 px) | y ≈ 460 px | captures |
 | QCI : ouvrir une question | détail sous le tableau (défilement) | panneau à droite, tableau visible | captures |
+
+---
+## Mise à jour — défauts révélés par la qualification réelle (feuille de 100 opérations)
+| Défaut | Impact | Correction |
+|---|---|---|
+| Saisie rapide : l'avance de focus attendait la réponse du serveur ; 20 touches « C » n'enregistraient que 3 opérations | Résultats perdus en silence | Avance immédiate ; une requête par cellule avec file de la dernière valeur |
+| Chaque enregistrement relisait la grille entière (840 Ko) | Lenteur, risque d'écraser l'affichage | Relecture unique quand plus rien n'est en cours ; valeurs saisies affichées jusqu'à confirmation |
+| Contestation d'un résultat calculé : valeur pré-remplie « exception » | Contestation par inadvertance | Choix explicite obligatoire (liste vide, bouton inactif) |
+| Barre du haut chargeait deux tableaux de bord serveur de 2 à 3,5 s sur **tous** les écrans | Écrans gelés ≈ 30 s (régression introduite pendant ce lot) | La barre n'utilise que des lectures légères ; les indicateurs lourds restent au cockpit |
+| Provenance : liste complète des tests (875 Ko, 1,3 s) | Ouverture lente | Index de lecture `tests-index` (14 Ko) |
+| Aperçu de pièce : type de fichier non reconnu (nom d'origine non lu) | Pas d'aperçu PDF | Lecture de `original_name`/`mime` |
+| Écran « Travaux à revoir » : attente de 11 sources avant d'afficher | Écran vide jusqu'à 30 s | Affichage progressif au fil des réponses |
+| Icône ⓘ du cockpit sans rôle (axe : `aria-prohibited-attr`), référence de constat sélectionné à 4,35:1 (axe : `color-contrast`) | Accessibilité | `role="img"`, teinte plus foncée |

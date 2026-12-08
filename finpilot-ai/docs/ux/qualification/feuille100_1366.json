@@ -1,0 +1,84 @@
+{
+ "resolution": "1366x768",
+ "tid": "516a17a17f4941a5819b006946c6a131",
+ "resultats": [
+  {
+   "etape": "Ouverture de la feuille de 100 opérations",
+   "ok": true,
+   "detail": {
+    "lignes": 100,
+    "ms_machine_rendu": 2842
+   }
+  },
+  {
+   "etape": "Saisie clavier : 20 opérations (C)",
+   "ok": true,
+   "detail": {
+    "enregistrees_serveur": 20,
+    "touches": 20,
+    "ressaisies": 0
+   }
+  },
+  {
+   "etape": "Exception documentée (E + explication)",
+   "ok": true,
+   "detail": {
+    "operation": "F-036",
+    "valeur": "exception"
+   }
+  },
+  {
+   "etape": "Non applicable (N) et impossible à tester (T) avec explication",
+   "ok": true,
+   "detail": {
+    "N": "na",
+    "T": "cannot_test"
+   }
+  },
+  {
+   "etape": "Résultat calculé : confirmé puis contesté",
+   "ok": true,
+   "detail": {
+    "confirme": "F-023",
+    "conteste": "F-024",
+    "etat_avant_apres": [
+     "computed",
+     "confirmed"
+    ]
+   }
+  },
+  {
+   "etape": "Consultation de 3 pièces justificatives (aperçu PDF)",
+   "ok": true,
+   "detail": {
+    "apercus": [
+     true,
+     true,
+     true
+    ]
+   }
+  },
+  {
+   "etape": "Échec réseau (hors ligne réel) : cellule marquée, rien perdu, reprise",
+   "ok": true,
+   "detail": {
+    "message": "1 résultat(s) NON enregistré(s)Tout réessayer",
+    "non_enregistre_cote_serveur_pendant_la_panne": true
+   }
+  },
+  {
+   "etape": "Frappes rapides (C, Suppr., C) sur une même cellule : dernière valeur conservée",
+   "ok": true,
+   "detail": {
+    "valeur_finale": "conforms"
+   }
+  },
+  {
+   "etape": "Rechargement : les saisies sont relues du serveur",
+   "ok": true,
+   "detail": {
+    "cellules_conformes_visibles_sur_lignes_16_a_36": 20
+   }
+  }
+ ]
+}

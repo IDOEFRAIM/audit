@@ -1,0 +1,30 @@
+{
+ "resolution": "1366x768",
+ "tid": "516a17a17f4941a5819b006946c6a131",
+ "resultats": [
+  {
+   "etape": "Ouverture de la feuille B",
+   "ok": true,
+   "detail": {
+    "ok": true,
+    "ms": 4308
+   }
+  },
+  {
+   "etape": "Conclusion enregistrée puis soumission à revue",
+   "ok": true,
+   "detail": {
+    "etat": "submitted",
+    "conclusion": "inconclusive"
+   }
+  },
+  {
+   "etape": "Feuille soumise : la saisie clavier ne modifie rien (verrou)",
+   "ok": true,
+   "detail": {
+    "identique": true,
+    "message": true
+   }
+  }
+ ]
+}

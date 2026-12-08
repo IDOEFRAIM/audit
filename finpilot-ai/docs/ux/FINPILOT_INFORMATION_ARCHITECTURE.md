@@ -1,5 +1,13 @@
 # FinPilot — architecture de l'information
 
+## Grands principes (arrêtés avant l'étape IV)
+1. **Une structure unique** : barre supérieure compacte · menu méthodologique (Espace mission + 7 étapes) · navigation contextuelle · en-tête d'une ligne · espace de travail · panneau de détail ou de provenance au besoin.
+2. **Les sept étapes sont des entrées permanentes.** Une étape à venir remplit son entrée sans réorganiser le menu ; ce qui n'existe pas est dit (« partiel », « à venir »).
+3. **Quatre niveaux de navigation, quatre styles** (voir design system §6). Une nouvelle étape utilise les niveaux 2 à 4 dans cet ordre, sans en inventer.
+4. **Un emplacement principal par fonction** ; les écrans historiques restent accessibles, étiquetés.
+5. **Trois modes** de densité du même cadre : standard, grand espace, concentration.
+6. **Transversal** : vue d'ensemble, travaux à revoir (lecture), documents, recherche de mission, provenance.
+
 ## Principes
 1. **La navigation suit la méthode d'audit** : sept étapes, dans l'ordre. Elles correspondent aux sept phases déjà suivies par le serveur (`/phases`), sans rien recalculer.
 2. **Trois niveaux, jamais mélangés** : navigation principale (menu de gauche), navigation contextuelle (rail ou onglets sobres *à l'intérieur* d'une étape), actions (boutons de la page).
@@ -62,3 +70,11 @@ Raccourcis : Alt + 1 à 7 ouvrent la première page de l'étape ; Alt + A ouvre 
 
 ## Écrans cibles non réalisés
 Cartographie (plein écran, minimap, propriétés), feuille de tests de conformité en grille, liste/détail de constats avec prévisualisation de rapport, panneau de provenance transversal, écran « Travaux à revoir », vue de calendrier. Voir `FINPILOT_UX_JOURNEYS_AND_PLAN.md` pour les maquettes et l'ordre de réalisation.
+
+---
+## Mise à jour — généralisation (cadre commun)
+- **« Travaux à revoir »** n'est plus « à venir » : `/audit/travaux-a-revoir`, vue de **lecture** qui agrège des états existants (revues en attente, corrections demandées, preuves modifiées, sources obsolètes, contradictions, décisions attendues, blocages, cycles à revoir) et renvoie au travail concerné. Elle ne crée aucune tâche : le programme de travail reste le seul système de tâches.
+- **Modes de travail** (sélecteur dans la barre du haut, mémorisé par navigateur) : *Standard* (menu + repères), *Grand espace* (menu replié), *Concentration* (menu replié et titre/navigation contextuelle masqués). Le même cadre applicatif, aucune page indépendante. Le bouton « Menu » replie ou affiche le menu principal.
+- **Dernier espace consulté** : l'onglet de l'évaluation du contrôle interne et le module de la prise de connaissance sont mémorisés **par mission et par session** (la clé contient l'identifiant de mission : jamais de données d'une autre mission).
+- **Recherche dans la mission** (barre du haut) : référence, intitulé, nom de document, cycle ; ouvre le résultat dans le panneau de provenance.
+- **Hauteurs d'en-tête** : le titre de page tient sur une ligne (la phrase d'aide passe dans l'icône ⓘ) ; la navigation de l'évaluation tient sur deux rangées sobres (étapes, outils) et n'est plus collante.

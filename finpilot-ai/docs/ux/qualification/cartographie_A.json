@@ -1,0 +1,24 @@
+{
+ "resolution": "1366x768",
+ "resultats": [
+  {
+   "etape": "Cartographie non validée : modifiée puis enregistrée",
+   "ok": true,
+   "detail": {
+    "indicateur_non_enregistre_avant": true,
+    "label_serveur": "Contrat client (relu) (relu)",
+    "version_avant_apres": [
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "etape": "Rechargement : la modification est relue depuis le serveur",
+   "ok": true,
+   "detail": {
+    "visible": true
+   }
+  }
+ ]
+}
